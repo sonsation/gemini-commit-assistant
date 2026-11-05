@@ -19,12 +19,95 @@ const GIT_COMMON_ARGS = [
   'i18n.logOutputEncoding=utf-8',
 ];
 
+let activeSnapshotPath: string | null = null;
+let cleanupHandlerRegistered = false;
+
+function cleanOldSnapshots(gitDir: string): void {
+  try {
+    const files = fs.readdirSync(gitDir);
+    const now = Date.now();
+    for (const f of files) {
+      if (f.startsWith('index_aic_')) {
+        const fullPath = path.join(gitDir, f);
+        try {
+          const stat = fs.statSync(fullPath);
+          if (now - stat.mtimeMs > 3600 * 1000) {
+            fs.unlinkSync(fullPath);
+          }
+        } catch {
+          // 무시
+        }
+      }
+    }
+  } catch {
+    // 무시
+  }
+}
+
+export function cleanupIndexSnapshot(): void {
+  if (activeSnapshotPath) {
+    const target = activeSnapshotPath;
+    activeSnapshotPath = null;
+    try {
+      if (fs.existsSync(target)) {
+        fs.unlinkSync(target);
+      }
+    } catch {
+      // 무시
+    }
+  }
+}
+
+export function createIndexSnapshot(): boolean {
+  try {
+    cleanupIndexSnapshot();
+
+    const rawPath = runGit(['rev-parse', '--git-path', 'index']);
+    if (!rawPath) return false;
+    const realIndexPath = path.resolve(rawPath);
+    if (!fs.existsSync(realIndexPath)) return false;
+
+    const gitDir = path.dirname(realIndexPath);
+    cleanOldSnapshots(gitDir);
+
+    const snapshotPath = path.join(gitDir, `index_aic_${Date.now()}_${process.pid}`);
+    fs.copyFileSync(realIndexPath, snapshotPath);
+    activeSnapshotPath = snapshotPath;
+
+    if (!cleanupHandlerRegistered) {
+      cleanupHandlerRegistered = true;
+      process.once('exit', () => cleanupIndexSnapshot());
+      process.once('SIGINT', () => {
+        cleanupIndexSnapshot();
+        process.exit(130);
+      });
+      process.once('SIGTERM', () => {
+        cleanupIndexSnapshot();
+        process.exit(143);
+      });
+    }
+
+    return true;
+  } catch {
+    activeSnapshotPath = null;
+    return false;
+  }
+}
+
+export function getActiveIndexSnapshot(): string | null {
+  return activeSnapshotPath;
+}
+
 function runGit(args: string[]): string {
   try {
+    const env: NodeJS.ProcessEnv = {
+      ...GIT_ENV,
+      ...(activeSnapshotPath ? { GIT_INDEX_FILE: activeSnapshotPath } : {}),
+    };
     const res = spawnSync('git', [...GIT_COMMON_ARGS, ...args], {
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'pipe'],
-      env: GIT_ENV,
+      env,
     });
     if (res.status === 0) {
       return res.stdout.trim();
@@ -135,7 +218,7 @@ export function detectIssueKey(): string | null {
 }
 
 export function getChangeStats(): GitChangeStats {
-  const status = getPorcelainStatus();
+  const status = getStagedNameStatus();
   if (!status) return { added: 0, modified: 0, deleted: 0 };
 
   const lines = status.split('\n').filter(Boolean);
@@ -144,11 +227,12 @@ export function getChangeStats(): GitChangeStats {
   let deleted = 0;
 
   for (const line of lines) {
-    if (line.startsWith('??') || line.startsWith('A ') || line.startsWith(' A')) {
+    const s = line.trim().charAt(0);
+    if (s === 'A') {
       added++;
-    } else if (line.includes('M')) {
+    } else if (s === 'M' || s === 'R' || s === 'C') {
       modified++;
-    } else if (line.includes('D')) {
+    } else if (s === 'D') {
       deleted++;
     }
   }
@@ -157,11 +241,20 @@ export function getChangeStats(): GitChangeStats {
 }
 
 export function commitWithFile(filePath: string): boolean {
+  const env: NodeJS.ProcessEnv = {
+    ...GIT_ENV,
+    ...(activeSnapshotPath ? { GIT_INDEX_FILE: activeSnapshotPath } : {}),
+  };
   const res = spawnSync('git', [...GIT_COMMON_ARGS, 'commit', '-F', filePath], {
     stdio: 'inherit',
-    env: GIT_ENV,
+    env,
   });
-  return res.status === 0;
+  if (res.status === 0) {
+    cleanupIndexSnapshot();
+    runGit(['update-index', '-q', '--refresh']);
+    return true;
+  }
+  return false;
 }
 
 export function commitWithMessage(msg: string): boolean {
@@ -181,10 +274,18 @@ export function commitWithMessage(msg: string): boolean {
 }
 
 export function commitInteractive(): number {
+  const env: NodeJS.ProcessEnv = {
+    ...GIT_ENV,
+    ...(activeSnapshotPath ? { GIT_INDEX_FILE: activeSnapshotPath } : {}),
+  };
   const res = spawnSync('git', [...GIT_COMMON_ARGS, 'commit'], {
     stdio: 'inherit',
-    env: GIT_ENV,
+    env,
   });
+  if (res.status === 0) {
+    cleanupIndexSnapshot();
+    runGit(['update-index', '-q', '--refresh']);
+  }
   return res.status ?? 1;
 }
 

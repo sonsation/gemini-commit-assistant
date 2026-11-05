@@ -42,6 +42,8 @@ import {
   setupGitAlias,
   unsetupGitAlias,
   getStagedFilesDiffList,
+  createIndexSnapshot,
+  cleanupIndexSnapshot,
 } from './git';
 import { executeAiCli, executeParallelAiCli, isCommandAvailable, fetchAvailableModels } from './ai';
 import { createDetailedPrompt, createSimplePrompt, createReviewPrompt } from './prompt';
@@ -49,6 +51,14 @@ import { formatCommitMessage, parseReviewOutput, mergeReviewResults } from './pa
 import { c, interactiveMenu, promptInput, Spinner } from './ui';
 import { t } from './i18n';
 import { Language, Provider, ReviewLevel, ReviewResult } from './types';
+
+function notifyCommitSuccess(lang: Language, successMsgKey: 'commit_success' | 'edit_success' | 'custom_success') {
+  console.log(`${c.green}${t(lang, successMsgKey)}${c.reset}`);
+  const remainingDiff = getStagedDiff();
+  if (remainingDiff) {
+    console.log(`${c.cyan}${t(lang, 'staged_files_preserved')}${c.reset}`);
+  }
+}
 
 async function configureSettings(scope: 'global' | 'local', currentLang: Language) {
   const isLocal = scope === 'local';
@@ -309,6 +319,7 @@ async function main() {
     );
     if (fallbackChoice === 0) {
       console.log(`${c.cyan}${t(lang, 'fallback_editor')}${c.reset}\n`);
+      createIndexSnapshot();
       process.exit(commitInteractive());
     } else {
       console.log(`${c.cyan}${t(lang, 'editor_cancelled')}${c.reset}`);
@@ -335,6 +346,9 @@ async function main() {
     }
     process.exit(1);
   }
+
+  // 커밋 생성 도중 새로 staging된 파일이 포함되지 않도록 인덱스 스냅샷 생성
+  createIndexSnapshot();
 
   console.log(`${c.cyan}${t(lang, 'analyzing_staged')}${c.reset}`);
 
@@ -414,6 +428,7 @@ async function main() {
     const proceedChoice = await interactiveMenu(t(lang, 'review_proceed_prompt'), proceedOpts, 0);
 
     if (proceedChoice !== 0) {
+      cleanupIndexSnapshot();
       console.log(`${c.yellow}${t(lang, 'review_cancelled')}${c.reset}`);
       process.exit(0);
     }
@@ -494,9 +509,10 @@ async function main() {
     if (menuResult === 0) {
       const ok = commitWithMessage(formattedMessage);
       if (ok) {
-        console.log(`${c.green}${t(lang, 'commit_success')}${c.reset}`);
+        notifyCommitSuccess(lang, 'commit_success');
         process.exit(0);
       } else {
+        cleanupIndexSnapshot();
         console.log(`${c.red}${t(lang, 'commit_failed')}${c.reset}`);
         process.exit(1);
       }
@@ -528,12 +544,14 @@ async function main() {
         if (editedContent.length > 0) {
           fs.writeFileSync(tmpFile, editedContent, 'utf8');
           if (commitWithFile(tmpFile)) {
-            console.log(`${c.green}${t(lang, 'edit_success')}${c.reset}`);
+            notifyCommitSuccess(lang, 'edit_success');
           } else {
+            cleanupIndexSnapshot();
             console.log(`${c.red}${t(lang, 'commit_failed')}${c.reset}`);
             exitCode = 1;
           }
         } else {
+          cleanupIndexSnapshot();
           console.log(`${c.yellow}${t(lang, 'edit_cancelled')}${c.reset}`);
         }
         try {
@@ -541,6 +559,8 @@ async function main() {
         } catch {
           // 무시
         }
+      } else {
+        cleanupIndexSnapshot();
       }
       process.exit(exitCode);
     }
@@ -550,13 +570,15 @@ async function main() {
       const custom = await promptInput(`${c.cyan}${t(lang, 'custom_message')}${c.reset} `);
       if (custom.length > 0) {
         if (commitWithMessage(custom)) {
-          console.log(`${c.green}${t(lang, 'custom_success')}${c.reset}`);
+          notifyCommitSuccess(lang, 'custom_success');
           process.exit(0);
         } else {
+          cleanupIndexSnapshot();
           console.log(`${c.red}${t(lang, 'commit_failed')}${c.reset}`);
           process.exit(1);
         }
       } else {
+        cleanupIndexSnapshot();
         console.log(`${c.yellow}${t(lang, 'empty_message')}${c.reset}`);
         console.log(`${c.red}${t(lang, 'commit_failed')}${c.reset}`);
         process.exit(1);
@@ -565,6 +587,7 @@ async function main() {
 
     // 4: Cancel
     if (menuResult === 4) {
+      cleanupIndexSnapshot();
       console.log(`${c.yellow}${t(lang, 'commit_cancelled')}${c.reset}`);
       process.exit(0);
     }
@@ -573,6 +596,7 @@ async function main() {
 }
 
 main().catch((err) => {
+  cleanupIndexSnapshot();
   console.error(`${c.red}Fatal Error: ${err.message}${c.reset}`);
   process.exit(1);
 });
