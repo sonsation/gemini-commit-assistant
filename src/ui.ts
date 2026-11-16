@@ -268,6 +268,174 @@ export async function interactiveMenu(
   });
 }
 
+export interface MultiSelectOption {
+  label: string;
+  checked?: boolean;
+}
+
+/**
+ * 대화형 TUI 다중 선택 메뉴 (체크박스, 스크롤, 전체선택 지원)
+ */
+export async function interactiveMultiSelect(
+  prompt: string,
+  options: MultiSelectOption[],
+  helpText: string,
+  selectedCountLabel: (selected: number, total: number) => string
+): Promise<number[] | null> {
+  if (options.length === 0) return [];
+
+  let cursor = 0;
+  let scrollOffset = 0;
+  const checked = options.map((opt) => Boolean(opt.checked));
+  let renderedLines = 0;
+
+  function getMaxVisible(): number {
+    const rows = process.stdout.rows && process.stdout.rows > 0 ? process.stdout.rows : 24;
+    // 헤더(2줄) + 위/아래 더보기(최대 2줄) + 하단 요약(1줄) + 여유(2줄)
+    return Math.max(5, Math.min(18, rows - 7));
+  }
+
+  function render(isUpdate = false) {
+    if (isUpdate && renderedLines > 0) {
+      readline.cursorTo(process.stdout, 0);
+      readline.moveCursor(process.stdout, 0, -renderedLines);
+      readline.clearScreenDown(process.stdout);
+    }
+
+    const cols = process.stdout.columns && process.stdout.columns > 0 ? process.stdout.columns : 80;
+    const maxWidth = Math.max(20, cols - 2);
+    const maxVisible = getMaxVisible();
+
+    if (cursor < scrollOffset) {
+      scrollOffset = cursor;
+    } else if (cursor >= scrollOffset + maxVisible) {
+      scrollOffset = cursor - maxVisible + 1;
+    }
+
+    const endIdx = Math.min(options.length, scrollOffset + maxVisible);
+    const output: string[] = [];
+
+    output.push(truncateToWidth(`${c.cyan}${prompt}${c.reset}`, maxWidth));
+    output.push(truncateToWidth(`${c.dim}${helpText}${c.reset}`, maxWidth));
+
+    if (scrollOffset > 0) {
+      output.push(`  ${c.dim}↑ ... (${scrollOffset} more)${c.reset}`);
+    }
+
+    for (let idx = scrollOffset; idx < endIdx; idx++) {
+      const isFocused = idx === cursor;
+      const isChecked = checked[idx];
+      const pointer = isFocused ? `${c.green}▶${c.reset}` : ' ';
+      const box = isChecked ? `${c.green}[✓]${c.reset}` : `${c.dim}[ ]${c.reset}`;
+      const rawLine = `  ${pointer} ${box} ${options[idx].label}`;
+      output.push(truncateToWidth(rawLine, maxWidth));
+    }
+
+    const remainingBelow = options.length - endIdx;
+    if (remainingBelow > 0) {
+      output.push(`  ${c.dim}↓ ... (${remainingBelow} more)${c.reset}`);
+    }
+
+    const selectedCount = checked.filter(Boolean).length;
+    output.push(`${c.cyan}${selectedCountLabel(selectedCount, options.length)}${c.reset}`);
+
+    renderedLines = output.length;
+    process.stdout.write(output.join('\n') + '\n');
+  }
+
+  hideCursor();
+  render(false);
+
+  return new Promise<number[] | null>((resolve) => {
+    const isRaw = process.stdin.isRaw;
+    if (process.stdin.setRawMode) {
+      process.stdin.setRawMode(true);
+    }
+    process.stdin.resume();
+
+    const onData = (data: Buffer) => {
+      const key = data.toString();
+
+      // Ctrl+C
+      if (key === '\u0003') {
+        cleanup();
+        process.exit(130);
+      }
+
+      // Esc or q/Q -> Cancel
+      if (key === '\u001b' || key === 'q' || key === 'Q') {
+        cleanup();
+        clearRendered();
+        resolve(null);
+        return;
+      }
+
+      // Arrow Up (\u001b[A) or k
+      if (key === '\u001b[A' || key === '\u001bOA' || key === 'k') {
+        cursor = cursor <= 0 ? options.length - 1 : cursor - 1;
+        render(true);
+        return;
+      }
+
+      // Arrow Down (\u001b[B) or j
+      if (key === '\u001b[B' || key === '\u001bOB' || key === 'j') {
+        cursor = cursor >= options.length - 1 ? 0 : cursor + 1;
+        render(true);
+        return;
+      }
+
+      // Space -> Toggle current item
+      if (key === ' ') {
+        checked[cursor] = !checked[cursor];
+        render(true);
+        return;
+      }
+
+      // a / A -> Toggle all
+      if (key === 'a' || key === 'A') {
+        const allChecked = checked.every(Boolean);
+        for (let i = 0; i < checked.length; i++) {
+          checked[i] = !allChecked;
+        }
+        render(true);
+        return;
+      }
+
+      // Enter -> Confirm
+      if (key === '\r' || key === '\n') {
+        cleanup();
+        clearRendered();
+        const selectedIndices: number[] = [];
+        checked.forEach((val, idx) => {
+          if (val) selectedIndices.push(idx);
+        });
+        console.log(`${c.cyan}${prompt}${c.reset} ${c.green}${selectedCountLabel(selectedIndices.length, options.length)}${c.reset}`);
+        resolve(selectedIndices);
+        return;
+      }
+    };
+
+    function clearRendered() {
+      if (renderedLines > 0) {
+        readline.cursorTo(process.stdout, 0);
+        readline.moveCursor(process.stdout, 0, -renderedLines);
+        readline.clearScreenDown(process.stdout);
+      }
+    }
+
+    function cleanup() {
+      process.stdin.removeListener('data', onData);
+      if (process.stdin.setRawMode) {
+        process.stdin.setRawMode(isRaw);
+      }
+      process.stdin.pause();
+      showCursor();
+    }
+
+    process.stdin.on('data', onData);
+  });
+}
+
 /**
  * 단일 줄 텍스트 입력 받기
  */

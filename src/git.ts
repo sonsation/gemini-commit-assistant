@@ -2,7 +2,7 @@ import { execSync, spawnSync } from 'child_process';
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
-import { GitChangeStats, FileDiff } from './types';
+import { GitChangeStats, FileDiff, ChangedFile } from './types';
 
 const GIT_ENV = {
   ...process.env,
@@ -140,6 +140,127 @@ export function stageAll(): boolean {
   } catch {
     return false;
   }
+}
+
+function hasHeadCommit(): boolean {
+  try {
+    const res = spawnSync('git', [...GIT_COMMON_ARGS, 'rev-parse', '--verify', 'HEAD'], {
+      stdio: 'ignore',
+      env: GIT_ENV,
+    });
+    return res.status === 0;
+  } catch {
+    return false;
+  }
+}
+
+function runGitPathBatch(baseArgs: string[], paths: string[]): boolean {
+  if (paths.length === 0) return true;
+  const BATCH_SIZE = 100;
+  for (let i = 0; i < paths.length; i += BATCH_SIZE) {
+    const batch = paths.slice(i, i + BATCH_SIZE);
+    const res = spawnSync('git', [...GIT_COMMON_ARGS, ...baseArgs, '--', ...batch], {
+      stdio: 'inherit',
+      env: GIT_ENV,
+    });
+    if (res.status !== 0) return false;
+  }
+  return true;
+}
+
+export function getChangedFiles(): ChangedFile[] {
+  try {
+    const res = spawnSync(
+      'git',
+      [...GIT_COMMON_ARGS, 'status', '--porcelain', '-z', '-uall'],
+      {
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'pipe'],
+        env: GIT_ENV,
+      }
+    );
+    if (res.status !== 0 || !res.stdout) return [];
+
+    const tokens = res.stdout.split('\0');
+    const files: ChangedFile[] = [];
+
+    for (let i = 0; i < tokens.length; i++) {
+      const token = tokens[i];
+      if (!token || token.length < 4) continue;
+
+      const x = token[0];
+      const y = token[1];
+      const filePath = token.slice(3);
+      let oldPath: string | undefined;
+
+      if (x === 'R' || x === 'C' || y === 'R' || y === 'C') {
+        oldPath = tokens[++i];
+      }
+
+      const isUntracked = x === '?' && y === '?';
+      const staged = !isUntracked && x !== ' ';
+      const unstaged = isUntracked || y !== ' ';
+
+      let statusLabel = '';
+      if (isUntracked) {
+        statusLabel = '??';
+      } else if (x !== ' ' && y !== ' ') {
+        statusLabel = `${x}${y}`;
+      } else {
+        statusLabel = x !== ' ' ? x : y;
+      }
+
+      files.push({
+        path: filePath,
+        oldPath,
+        status: statusLabel,
+        staged,
+        unstaged,
+      });
+    }
+
+    return files;
+  } catch {
+    return [];
+  }
+}
+
+export function stageFiles(paths: string[]): boolean {
+  return runGitPathBatch(['add'], paths);
+}
+
+export function unstageFiles(paths: string[]): boolean {
+  if (paths.length === 0) return true;
+  if (hasHeadCommit()) {
+    return runGitPathBatch(['reset', '-q', 'HEAD'], paths);
+  }
+  return runGitPathBatch(['rm', '--cached', '-q'], paths);
+}
+
+export function applyFileSelection(files: ChangedFile[], selectedIndices: number[]): boolean {
+  const selectedSet = new Set(selectedIndices);
+  const toStage: string[] = [];
+  const toUnstage: string[] = [];
+
+  files.forEach((file, idx) => {
+    if (selectedSet.has(idx)) {
+      if (!file.staged || file.unstaged) {
+        toStage.push(file.path);
+        if (file.oldPath) toStage.push(file.oldPath);
+      }
+    } else if (file.staged) {
+      toUnstage.push(file.path);
+      if (file.oldPath) toUnstage.push(file.oldPath);
+    }
+  });
+
+  if (toUnstage.length > 0 && !unstageFiles(toUnstage)) {
+    return false;
+  }
+  if (toStage.length > 0 && !stageFiles(toStage)) {
+    return false;
+  }
+  return true;
 }
 
 export function getStagedDiff(): string {

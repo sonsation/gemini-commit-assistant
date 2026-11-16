@@ -30,10 +30,8 @@ import {
   isInsideGitRepo,
   stageAll,
   getStagedDiff,
-  getUnstagedDiff,
   getStagedNameStatus,
   getStagedStat,
-  getShortStatus,
   detectIssueKey,
   getChangeStats,
   commitWithMessage,
@@ -44,13 +42,67 @@ import {
   getStagedFilesDiffList,
   createIndexSnapshot,
   cleanupIndexSnapshot,
+  getChangedFiles,
+  applyFileSelection,
 } from './git';
 import { executeAiCli, executeParallelAiCli, isCommandAvailable, fetchAvailableModels } from './ai';
 import { createDetailedPrompt, createSimplePrompt, createReviewPrompt } from './prompt';
 import { formatCommitMessage, parseReviewOutput, mergeReviewResults } from './parser';
-import { c, interactiveMenu, promptInput, Spinner } from './ui';
+import { c, interactiveMenu, interactiveMultiSelect, MultiSelectOption, promptInput, Spinner } from './ui';
 import { t } from './i18n';
-import { Language, Provider, ReviewLevel, ReviewResult } from './types';
+import { Language, Provider, ReviewLevel, ReviewResult, ChangedFile } from './types';
+
+function formatChangedFileLabel(file: ChangedFile): string {
+  const statusPadded = file.status.padEnd(2, ' ');
+  let statusColor = c.yellow;
+  if (file.status === '??' || file.status.startsWith('A')) {
+    statusColor = c.green;
+  } else if (file.status.includes('D')) {
+    statusColor = c.red;
+  } else if (file.status.startsWith('R') || file.status.startsWith('C')) {
+    statusColor = c.cyan;
+  }
+  const displayPath = file.oldPath ? `${file.oldPath} -> ${file.path}` : file.path;
+  return `${statusColor}${statusPadded}${c.reset} ${displayPath}`;
+}
+
+async function runInteractiveFileSelection(lang: Language): Promise<boolean> {
+  const changedFiles = getChangedFiles();
+  if (changedFiles.length === 0) {
+    console.log(`${c.cyan}${t(lang, 'no_changes')}${c.reset}`);
+    return false;
+  }
+
+  const options: MultiSelectOption[] = changedFiles.map((file) => ({
+    label: formatChangedFileLabel(file),
+    checked: file.staged,
+  }));
+
+  const selectedIndices = await interactiveMultiSelect(
+    t(lang, 'select_files_prompt'),
+    options,
+    t(lang, 'select_files_help'),
+    (sel, tot) => t(lang, 'select_files_count', String(sel), String(tot))
+  );
+
+  if (selectedIndices === null) {
+    console.log(`${c.yellow}${t(lang, 'commit_cancelled')}${c.reset}`);
+    process.exit(0);
+  }
+
+  if (!applyFileSelection(changedFiles, selectedIndices)) {
+    console.log(`${c.red}${t(lang, 'select_failed')}${c.reset}`);
+    process.exit(1);
+  }
+
+  if (selectedIndices.length === 0) {
+    console.log(`${c.yellow}${t(lang, 'select_no_files_selected')}${c.reset}`);
+    return false;
+  }
+
+  console.log(`${c.cyan}${t(lang, 'staging_selected', String(selectedIndices.length))}${c.reset}`);
+  return true;
+}
 
 function notifyCommitSuccess(lang: Language, successMsgKey: 'commit_success' | 'edit_success' | 'custom_success') {
   console.log(`${c.green}${t(lang, successMsgKey)}${c.reset}`);
@@ -166,6 +218,7 @@ async function main() {
 
   // 플래그 파싱
   let stageAllFlag = false;
+  let selectFilesFlag = false;
   let reviewFlag = false;
   let reviewLevelOverride: ReviewLevel | undefined;
   let providerOverride: Provider | undefined;
@@ -175,6 +228,8 @@ async function main() {
     const arg = args[i];
     if (arg === '--all' || arg === '-a') {
       stageAllFlag = true;
+    } else if (arg === '--select' || arg === '-s') {
+      selectFilesFlag = true;
     } else if (arg === '--review' || arg === '-r') {
       reviewFlag = true;
       const next = args[i + 1];
@@ -226,7 +281,7 @@ async function main() {
       action = arg;
     } else {
       console.log(`${c.red}❌ Unknown option: ${arg}${c.reset}`);
-      console.log('Usage: aic [--all|-a] [--review|-r [light|standard|strict]] [--provider <agy|claude>] [--configure] [--setup|--unsetup] [--help|-h]');
+      console.log('Usage: aic [--all|-a] [--select|-s] [--review|-r [light|standard|strict]] [--provider <agy|claude>] [--configure] [--setup|--unsetup] [--help|-h]');
       process.exit(1);
     }
   }
@@ -300,8 +355,13 @@ async function main() {
     process.exit(1);
   }
 
-  // --all 플래그: 모든 파일 staging
-  if (stageAllFlag) {
+  // --select / --all 플래그 처리
+  if (selectFilesFlag) {
+    const selectedOk = await runInteractiveFileSelection(lang);
+    if (!selectedOk) {
+      process.exit(0);
+    }
+  } else if (stageAllFlag) {
     console.log(`${c.cyan}${t(lang, 'staging_all')}${c.reset}`);
     stageAll();
   }
@@ -328,23 +388,51 @@ async function main() {
   }
 
   // Staged 변경사항 확인
-  const stagedDiff = getStagedDiff();
+  let stagedDiff = getStagedDiff();
   if (!stagedDiff) {
-    console.log(`${c.yellow}${t(lang, 'no_staged_files')}${c.reset}\n`);
-    console.log(`${c.cyan}${t(lang, 'choose_action')}${c.reset}\n`);
-
-    const unstagedDiff = getUnstagedDiff();
-    if (unstagedDiff) {
-      console.log(`${c.cyan}${t(lang, 'unstaged_files')}${c.reset}`);
-      const shortStatus = getShortStatus().split('\n').filter(Boolean);
-      shortStatus.slice(0, 10).forEach((l) => console.log(`  ${l}`));
-      if (shortStatus.length > 10) {
-        console.log(`${c.yellow}... 그리고 ${shortStatus.length - 10}개 파일 더${c.reset}`);
-      }
-    } else {
+    const changedFiles = getChangedFiles();
+    if (changedFiles.length === 0) {
+      console.log(`${c.yellow}${t(lang, 'no_staged_files')}${c.reset}\n`);
       console.log(`${c.cyan}${t(lang, 'no_changes')}${c.reset}`);
+      process.exit(1);
     }
-    process.exit(1);
+
+    console.log(`${c.yellow}${t(lang, 'no_staged_files')}${c.reset}\n`);
+    console.log(`${c.cyan}${t(lang, 'unstaged_files')}${c.reset}`);
+    changedFiles.slice(0, 10).forEach((f) => console.log(`  ${formatChangedFileLabel(f)}`));
+    if (changedFiles.length > 10) {
+      console.log(`${c.yellow}... +${changedFiles.length - 10} more${c.reset}`);
+    }
+    console.log('');
+
+    const choice = await interactiveMenu(
+      t(lang, 'no_staged_action_prompt'),
+      [
+        t(lang, 'no_staged_action_select'),
+        t(lang, 'no_staged_action_all'),
+        t(lang, 'action_no'),
+      ],
+      0
+    );
+
+    if (choice === 0) {
+      const selectedOk = await runInteractiveFileSelection(lang);
+      if (!selectedOk) {
+        process.exit(0);
+      }
+    } else if (choice === 1) {
+      console.log(`${c.cyan}${t(lang, 'staging_all')}${c.reset}`);
+      stageAll();
+    } else {
+      console.log(`${c.yellow}${t(lang, 'commit_cancelled')}${c.reset}`);
+      process.exit(0);
+    }
+
+    stagedDiff = getStagedDiff();
+    if (!stagedDiff) {
+      console.log(`${c.yellow}${t(lang, 'no_staged_files')}${c.reset}`);
+      process.exit(1);
+    }
   }
 
   // 커밋 생성 도중 새로 staging된 파일이 포함되지 않도록 인덱스 스냅샷 생성

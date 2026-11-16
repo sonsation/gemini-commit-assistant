@@ -20,6 +20,14 @@ export interface FileDiff {
   diff: string;
 }
 
+export interface ChangedFile {
+  path: string;
+  oldPath?: string;
+  status: string;
+  staged: boolean;
+  unstaged: boolean;
+}
+
 export interface ReviewResult {
   level: ReviewLevel;
   rawReport: string;
