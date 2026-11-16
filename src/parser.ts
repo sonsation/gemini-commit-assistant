@@ -8,30 +8,55 @@ export function formatCommitMessage(
   issueKey?: string | null,
   reviewSummary?: string | null
 ): string {
-  // 1. 앞뒤 따옴표, 백틱, 리스트 기호 정리
+  // 1. 앞뒤 따옴표, 백틱, 코드블록 펜스, CLI 잔여 로그 정리
   let cleaned = rawMessage
     .trim()
+    .replace(/^```(?:[a-zA-Z]+)?\r?\n/, '')
+    .replace(/\r?\n```$/, '')
     .replace(/^["'`]+|["'`]+$/g, '')
     .replace(/^Loaded cached credentials\.?/g, '')
     .trim();
 
-  // 2. 줄 단위 분리 및 빈 줄 제거
-  const lines = cleaned.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  // 2. 줄 단위 분리 및 빈 줄/코드블록 펜스 제거
+  const lines = cleaned
+    .split(/\r?\n/)
+    .map((l) => l.trim().replace(/^```(?:[a-zA-Z]+)?$/, '').trim())
+    .filter(Boolean);
   if (lines.length === 0) return '';
 
-  const titleRegex = /^[a-zA-Z]+(\([^)]+\))?:/;
+  const conventionalTitleRegex = /^(?:\[[^\]]+\]\s*)?(?:feat|fix|refactor|style|docs|test|perf|chore|build|ci|revert)(?:\([^)]+\))?!?:\s*\S/i;
+  const genericTitleRegex = /^[a-zA-Z]+(\([^)]+\))?!?:\s*\S/;
   const fileRegex = /^([^\s:\0-\x1f]+(?:\.[a-zA-Z0-9_-]+|\/)|Dockerfile|Makefile|LICENSE|README|CHANGELOG[^\s:]*):/iu;
+
+  const stripMarkdownWrapper = (s: string) =>
+    s.replace(/^[*_`]+|[*_`]+$/g, '').trim();
+
+  // Conventional Commit 제목 줄을 먼저 탐색 (앞선 모델 서론/추론 문구 스킵)
+  let titleIdx = lines.findIndex((l) => {
+    const plain = stripMarkdownWrapper(l);
+    return conventionalTitleRegex.test(plain) && !fileRegex.test(plain);
+  });
+
+  if (titleIdx === -1) {
+    titleIdx = lines.findIndex((l) => {
+      const plain = stripMarkdownWrapper(l);
+      return genericTitleRegex.test(plain) && !fileRegex.test(plain);
+    });
+  }
 
   let title = '';
   const bodyFiles: string[] = [];
   const otherLines: string[] = [];
 
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    const lineWithoutBullet = line.replace(/^[-*•]\s+/, '');
+  const startIndex = titleIdx !== -1 ? titleIdx : 0;
 
-    if (!title && titleRegex.test(line)) {
-      title = line;
+  for (let i = startIndex; i < lines.length; i++) {
+    const line = lines[i];
+    const plainLine = stripMarkdownWrapper(line);
+    const lineWithoutBullet = plainLine.replace(/^[-*•]\s+/, '');
+
+    if (i === titleIdx && !title) {
+      title = plainLine;
       continue;
     }
 
@@ -43,7 +68,7 @@ export function formatCommitMessage(
     if (title) {
       otherLines.push(line);
     } else {
-      title = line;
+      title = plainLine;
     }
   }
 

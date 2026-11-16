@@ -142,9 +142,9 @@ Generate ONLY the commit message, no quotes:`;
 export function createSimplePrompt(language: Language, stagedStatus: string): string {
   const snippet = stagedStatus.split('\n').slice(0, 10).join(' ');
   if (language === 'en') {
-    return `Generate a detailed English commit message with title and body for: ${snippet}`;
+    return `Generate ONLY a Conventional Commit message (e.g. "feat: ...") in English with title and body for these changed files, with no preamble or explanation: ${snippet}`;
   }
-  return `Generate a detailed Korean commit message with title and body for: ${snippet}`;
+  return `Generate ONLY a Conventional Commit message (e.g. "feat: ...") in Korean with title and body for these changed files, with no preamble or explanation: ${snippet}`;
 }
 
 export function createReviewPrompt(params: {

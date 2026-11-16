@@ -54,6 +54,45 @@ export interface AiExecutionResult {
   exitCode: number;
 }
 
+function extractJsonResponse(rawStdout: string): { ok: boolean; text: string } {
+  const trimmed = rawStdout.trim();
+  if (!trimmed) return { ok: false, text: '' };
+
+  const tryParse = (str: string) => {
+    try {
+      const parsed = JSON.parse(str);
+      if (!parsed || typeof parsed !== 'object') return null;
+
+      // agy JSON format: { status: "SUCCESS", response: "..." }
+      if (typeof parsed.response === 'string') {
+        const isSuccess = !parsed.status || parsed.status === 'SUCCESS';
+        return { ok: isSuccess, text: parsed.response.trim() };
+      }
+
+      // claude JSON format: { type: "result", subtype: "success", is_error: false, result: "..." }
+      if (typeof parsed.result === 'string') {
+        const isSuccess = parsed.is_error !== true && (!parsed.subtype || parsed.subtype === 'success');
+        return { ok: isSuccess, text: parsed.result.trim() };
+      }
+    } catch {
+      // 무시
+    }
+    return null;
+  };
+
+  const direct = tryParse(trimmed);
+  if (direct) return direct;
+
+  const firstBrace = trimmed.indexOf('{');
+  const lastBrace = trimmed.lastIndexOf('}');
+  if (firstBrace !== -1 && lastBrace > firstBrace) {
+    const sliced = tryParse(trimmed.slice(firstBrace, lastBrace + 1));
+    if (sliced) return sliced;
+  }
+
+  return { ok: true, text: trimmed };
+}
+
 /**
  * AI CLI 실행 (Promise 기반 비동기 프로세스)
  */
@@ -70,12 +109,12 @@ export async function executeAiCli(params: {
   }
 
   if (provider === 'claude') {
-    // 커스텀 스킬/규칙/플러그인 및 도구 호출 배제
-    args.push('--safe-mode', '--tools', '', '-p', prompt);
+    // 커스텀 스킬/규칙/플러그인 및 도구 호출 배제 + JSON 출력
+    args.push('--safe-mode', '--tools', '', '--output-format', 'json', '-p', prompt);
   } else {
     // agy: 커스텀 스킬 및 슬래시 커맨드 확장 비활성화
-    // --print 가 프롬프트를 값으로 받음
-    args.push('--disable-slash-commands', '--print', prompt);
+    // --output-format json 으로 모델 내부 추론(thinking)과 최종 응답(response) 분리
+    args.push('--disable-slash-commands', '--output-format', 'json', '--print', prompt);
   }
 
   const executable = resolveExecutable(provider);
@@ -110,6 +149,16 @@ export async function executeAiCli(params: {
     });
 
     child.on('close', (code) => {
+      if (code === 0 && stdout.trim()) {
+        const extracted = extractJsonResponse(stdout);
+        resolve({
+          success: extracted.ok && Boolean(extracted.text),
+          output: extracted.text,
+          exitCode: code ?? 0,
+        });
+        return;
+      }
+
       const combined = (stdout + '\n' + stderr).trim();
       resolve({
         success: code === 0,
