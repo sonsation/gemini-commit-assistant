@@ -46,8 +46,8 @@ import {
   applyFileSelection,
 } from './git';
 import { executeAiCli, executeParallelAiCli, isCommandAvailable, fetchAvailableModels } from './ai';
-import { createDetailedPrompt, createSimplePrompt, createReviewPrompt } from './prompt';
-import { formatCommitMessage, parseReviewOutput, mergeReviewResults } from './parser';
+import { createDetailedPrompt, createSimplePrompt, createReviewPrompt, createNoHanjaRetryPrompt } from './prompt';
+import { formatCommitMessage, parseReviewOutput, mergeReviewResults, containsHanja } from './parser';
 import { c, interactiveMenu, interactiveMultiSelect, MultiSelectOption, promptInput, Spinner } from './ui';
 import { t } from './i18n';
 import { Language, Provider, ReviewLevel, ReviewResult, ChangedFile } from './types';
@@ -557,6 +557,18 @@ async function main() {
         model,
       });
       aiMessage = result.output;
+    }
+
+    // 한국어 모드에서 한자(Hanja)가 섞인 경우 순수 한글로 1회 자동 재작성 요청
+    if (result.success && aiMessage && lang === 'ko' && containsHanja(aiMessage)) {
+      const retryResult = await executeAiCli({
+        provider,
+        prompt: createNoHanjaRetryPrompt(aiMessage),
+        model,
+      });
+      if (retryResult.success && retryResult.output) {
+        aiMessage = retryResult.output;
+      }
     }
 
     spinner.stop(result.success && Boolean(aiMessage));

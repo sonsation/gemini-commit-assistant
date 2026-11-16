@@ -113,7 +113,7 @@ TITLE (50 chars max):
 BODY (after TWO blank lines):
 - filename: specific description of changes
 - IMPORTANT: TWO blank lines between each file
-- Use Korean language
+- Use Korean language ONLY (Write Korean text strictly in Hangul 한글 and standard English technical terms; NEVER use Hanja / Chinese characters 漢字 or Japanese characters)
 
 Git Diff Stat:
 ${stagedStat}
@@ -144,7 +144,13 @@ export function createSimplePrompt(language: Language, stagedStatus: string): st
   if (language === 'en') {
     return `Generate ONLY a Conventional Commit message (e.g. "feat: ...") in English with title and body for these changed files, with no preamble or explanation: ${snippet}`;
   }
-  return `Generate ONLY a Conventional Commit message (e.g. "feat: ...") in Korean with title and body for these changed files, with no preamble or explanation: ${snippet}`;
+  return `Generate ONLY a Conventional Commit message (e.g. "feat: ...") in Korean (use Hangul 한글 and English technical terms ONLY; NEVER use Hanja / Chinese characters 漢字) with title and body for these changed files, with no preamble or explanation: ${snippet}`;
+}
+
+export function createNoHanjaRetryPrompt(originalMessage: string): string {
+  return `Rewrite the following git commit message so that ALL Chinese characters / Hanja (한자, 漢字) are replaced with natural Korean Hangul (한글) or standard English technical terms. Keep the exact Conventional Commit structure (title, two blank lines, filename descriptions) and output ONLY the rewritten commit message with no explanation:
+
+${originalMessage}`;
 }
 
 export function createReviewPrompt(params: {
@@ -247,6 +253,7 @@ ${criteria}
    - 보안/시크릿: 통과 여부 (예: 이상 없음 / 하드코딩된 키 없음)
    - 품질/안정성: 통과 여부 (예: 예외 처리 점검 완료 / 디버그 코드 주의)
    - 비고: 특이사항 1줄 요약 (없으면 '특이사항 없음')
+4. 언어 규칙: 반드시 순수 한글과 영문 기술 용어만 사용하고, 한자(漢字)나 일본어는 절대 섞어 쓰지 마세요.
 
 Diff 내용:
 ${truncatedDiff}

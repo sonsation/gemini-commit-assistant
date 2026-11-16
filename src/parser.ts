@@ -1,5 +1,14 @@
 import { ReviewLevel, ReviewResult } from './types';
 
+const HANJA_REGEX = /[\u4E00-\u9FFF\u3400-\u4DBF\uF900-\uFAFF]/;
+
+/**
+ * 문자열에 한자(CJK Ideographs)가 포함되어 있는지 확인
+ */
+export function containsHanja(text: string): boolean {
+  return HANJA_REGEX.test(text);
+}
+
 /**
  * AI가 생성한 원본 메시지를 Conventional Commits 서식으로 정제
  */
