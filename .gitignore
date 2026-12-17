@@ -51,3 +51,5 @@ tmp/
 
 # aic 로컬 설정 파일
 .aicrc
+# Unit test build output
+.test-dist/

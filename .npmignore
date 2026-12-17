@@ -8,6 +8,7 @@ screenshot.gif
 src/
 tsconfig.json
 tsup.config.ts
+tsup.test.config.ts
 CHANGELOG.md
 publish.sh
 .git/

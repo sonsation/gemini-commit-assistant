@@ -9,10 +9,11 @@
   "scripts": {
     "build": "tsup",
     "typecheck": "tsc --noEmit",
-    "test": "npm run typecheck",
+    "test": "npm run typecheck && npm run test:unit",
     "prepack": "npm run build",
     "prepublishOnly": "npm run build && chmod +x dist/cli.js && chmod +x bin/postinstall.js",
-    "postinstall": "node bin/postinstall.js"
+    "postinstall": "node bin/postinstall.js",
+    "test:unit": "tsup --config tsup.test.config.ts && node --test .test-dist/*.test.js"
   },
   "keywords": [
     "git",
