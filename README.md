@@ -7,6 +7,8 @@
 AI-powered commit message generator supporting **Antigravity CLI (Gemini)** and **Claude Code CLI** with **Korean/English language support**.
 
 - 🤖 **Multi-Provider**: Seamlessly switch between Antigravity (`agy`) and Claude Code (`claude`)
+- 📝 **Rich Commit Messages**: Title, why/what summary, per-file bullet lists and `BREAKING CHANGE` footer
+- ⬆️ **Easy Updates**: `aic --update` installs the latest GitHub release; you are notified on run when one is available
 - 🔄 **Interactive Regenerate**: Retry anytime, or regenerate with instructions like "shorter" or "use fix:"
 - 🧭 **Repository Style Learning**: Follows your existing conventions (scope, ticket format, tone) from recent commit titles
 - 🪝 **Hook & Script Friendly**: `--print`, `--yes`, and a `prepare-commit-msg` hook for plain `git commit`
@@ -46,6 +48,10 @@ aic --amend
 # Pre-fill AI messages on plain `git commit`
 aic --install-hook
 
+# Update to the latest version / show version
+aic --update
+aic --version
+
 # Configure language (Korean/English)
 aic --configure # ai-commit --configure
 
@@ -69,6 +75,8 @@ git aic  # git ai-commit
 | `--setup`             | Set up git alias (`git aic`)                                         |
 | `--unsetup`           | Remove git alias                                                     |
 | `--install-hook`      | Install a `prepare-commit-msg` hook in the current repository        |
+| `--update`            | Update to the latest GitHub release (`-y` skips confirmation)        |
+| `--version`, `-v`     | Show the installed version                                           |
 | `--uninstall-hook`    | Remove the hook installed by aic                                     |
 | `--help`, `-h`        | Show help                                                            |
 
@@ -115,6 +123,8 @@ Add these keys directly to the global (`~/.gemini-commit-config.json`) or projec
 | `reviewConcurrency` | `3`     | Number of AI CLI processes for parallel review               |
 | `recentCommits`     | `10`    | Recent commit titles used as style reference (`0` disables)  |
 | `titleMaxLength`    | `72`    | Warn when the commit title exceeds this length               |
+| `messageStyle`      | `"detailed"` | `"detailed"` (summary + per-file lists) or `"simple"` (one line per file) |
+| `updateCheck`       | `true`  | Show a notice on run when a new version is available         |
 
 ```json
 {
@@ -125,6 +135,35 @@ Add these keys directly to the global (`~/.gemini-commit-config.json`) or projec
   "recentCommits": 20
 }
 ```
+
+## 📝 Commit Message Format
+
+The default (`detailed`) format looks like this. Files with a single item are shown on one line.
+
+```
+feat(auth): Switch to token-based authentication
+
+Replace session auth with JWT because sessions were not invalidated on expiry.
+
+src/auth.ts:
+- Issue and verify JWT access tokens
+- Refresh expired tokens with the refresh token
+
+src/ui/Login.vue: Show login errors returned by the API
+
+BREAKING CHANGE: /api/login response format changed
+```
+
+## ⬆️ Updating
+
+```bash
+aic --update      # check the latest release → show release notes → install
+aic --update -y   # install without confirmation
+```
+
+- Installs the package (`.tgz`) attached to [GitHub Releases](https://github.com/sonsation/gemini-commit-assistant/releases) with `npm install -g`.
+- `aic` tells you when a new version is available (checked at most every 12 hours). Disable with `updateCheck: false` or `AIC_NO_UPDATE_CHECK=1`.
+- On permission errors, the command to run manually is shown.
 
 ## 🪝 Git Hook
 

@@ -7,6 +7,8 @@
 **Antigravity CLI (Gemini)** 및 **Claude Code CLI**를 지원하며 **한국어/영어**로 커밋 메시지를 자동 생성하는 도구입니다.
 
 - 🤖 **멀티 AI CLI 지원**: Antigravity (`agy`)와 Claude Code (`claude`) 중 자유롭게 선택
+- 📝 **풍부한 커밋 메시지**: 제목 + 변경 이유 요약 + 파일별 상세 항목 + `BREAKING CHANGE` 표기
+- ⬆️ **간편 업데이트**: `aic --update`로 GitHub 최신 릴리스 설치, 새 버전이 나오면 실행 시 알림
 - 🔄 **대화형 재생성 (Regenerate)**: 생성된 메시지가 마음에 들지 않을 때 원클릭으로 다시 생성하거나, "더 짧게"·"fix로" 같은 지시사항을 붙여 재생성
 - 🧭 **저장소 스타일 학습**: 최근 커밋 제목을 참고해 기존 컨벤션(scope, 티켓 표기, 어조)에 맞춰 작성
 - 🪝 **git 훅 / 스크립트 연동**: `--print`, `--yes`, `prepare-commit-msg` 훅으로 일반 `git commit`에서도 사용
@@ -46,6 +48,10 @@ aic --amend
 # 일반 git commit에서도 AI 메시지가 자동으로 채워지도록 훅 설치
 aic --install-hook
 
+# 최신 버전으로 업데이트 / 버전 확인
+aic --update
+aic --version
+
 # 언어 설정 (한국어/영어)
 aic --configure # (ai-commit --configure)
 
@@ -69,6 +75,8 @@ git aic  # (git ai-commit)
 | `--setup`             | git alias 설정 (`git aic`)                                     |
 | `--unsetup`           | git alias 해제                                                 |
 | `--install-hook`      | 현재 저장소에 `prepare-commit-msg` 훅 설치                     |
+| `--update`            | GitHub 최신 릴리스로 업데이트 (`-y`면 확인 없이 진행)          |
+| `--version`, `-v`     | 설치된 버전 표시                                               |
 | `--uninstall-hook`    | aic가 설치한 훅 제거                                           |
 | `--help`, `-h`        | 도움말 표시                                                    |
 
@@ -114,6 +122,8 @@ aic --agy               # 이번 실행에만 agy 사용
 | `reviewConcurrency` | `3`    | 병렬 리뷰 시 동시에 실행할 AI CLI 수                   |
 | `recentCommits`     | `10`   | 스타일 참고용으로 읽을 최근 커밋 수 (`0`이면 비활성)  |
 | `titleMaxLength`    | `72`   | 커밋 제목 길이 경고 기준                              |
+| `messageStyle`      | `"detailed"` | `"detailed"`(요약+파일별 목록) 또는 `"simple"`(파일별 한 줄) |
+| `updateCheck`       | `true` | 실행 시 새 버전 알림 여부                             |
 
 ```json
 {
@@ -124,6 +134,35 @@ aic --agy               # 이번 실행에만 agy 사용
   "recentCommits": 20
 }
 ```
+
+## 📝 커밋 메시지 형식
+
+기본(`detailed`) 형식은 다음과 같습니다. 항목이 하나뿐인 파일은 한 줄로 표시됩니다.
+
+```
+feat(auth): 토큰 기반 인증으로 전환
+
+세션 만료 시 무효화가 되지 않던 문제로 세션 인증을 JWT로 교체함.
+
+src/auth.ts:
+- JWT access 토큰 발급 및 검증 로직 구현
+- refresh 토큰으로 만료된 토큰 갱신
+
+src/ui/Login.vue: 로그인 오류 메시지 표시
+
+BREAKING CHANGE: /api/login 응답 형식 변경
+```
+
+## ⬆️ 업데이트
+
+```bash
+aic --update      # 최신 릴리스 확인 → 릴리스 노트 표시 → 설치
+aic --update -y   # 확인 없이 바로 설치
+```
+
+- [GitHub Releases](https://github.com/sonsation/gemini-commit-assistant/releases)에 첨부된 패키지(`.tgz`)를 `npm install -g`로 설치합니다.
+- `aic`를 실행할 때 새 버전이 있으면 알려줍니다 (최대 12시간에 한 번 확인). `updateCheck: false` 또는 환경변수 `AIC_NO_UPDATE_CHECK=1`로 끌 수 있습니다.
+- 권한 오류가 나면 직접 실행할 명령어를 안내합니다.
 
 ## 🪝 git 훅 연동
 

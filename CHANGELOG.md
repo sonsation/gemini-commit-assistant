@@ -5,10 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.1.0] - 2026-12-17
 
 ### Added
 
+- 📝 **Rich commit messages** (default): title, why/what summary, per-file bullet lists and `BREAKING CHANGE` footer (`messageStyle: "simple"` keeps the previous format)
+- ⬆️ **`aic --update`**: Updates from the latest GitHub release package of `sonsation/gemini-commit-assistant`
+- 🆕 **New version notice**: Shows a notice on run when a newer release exists (checked at most every 12 hours, `updateCheck: false` to disable)
+- 🔢 **`aic --version`**
+- 🚀 **Release workflow**: Pushing a `v*` tag builds, tests and publishes a GitHub Release with the npm package attached
 - 💬 **Regenerate with instructions**: Revise the generated message with feedback such as "shorter" or "use fix:"
 - 🧭 **Repository style learning**: Recent commit titles are included as style reference (`recentCommits`)
 - 🖨️ **`--print` / `--yes`**: Non-interactive modes for scripts and automation
