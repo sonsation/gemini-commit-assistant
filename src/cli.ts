@@ -427,6 +427,7 @@ async function main() {
   const model = config.model;
   const timeoutMs = config.timeoutSeconds ? config.timeoutSeconds * 1000 : undefined;
   const diffBudget = getDiffBudget(provider);
+  const messageStyle = config.messageStyle ?? 'detailed';
 
   // --amend: 직전 커밋의 변경분 + 현재 staged 변경분을 합쳐 메시지 생성
   let diffBase: string | undefined;
@@ -549,6 +550,7 @@ async function main() {
       diffBudget,
       recentCommits,
       refinement,
+      messageStyle,
     });
 
     let result = await executeAiCli({ provider, prompt: detailedPrompt, model, timeoutMs });
@@ -704,7 +706,7 @@ async function main() {
     }
 
     // 포맷팅 정제
-    const formattedMessage = formatCommitMessage(aiMessage, issueKey, reviewSummaryForCommit);
+    const formattedMessage = formatCommitMessage(aiMessage, issueKey, reviewSummaryForCommit, messageStyle);
 
     if (printFlag) {
       writeResult(`${formattedMessage}\n`);

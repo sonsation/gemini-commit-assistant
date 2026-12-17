@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
-import { Config, Language, Provider, ReviewLevel } from './types';
+import { Config, Language, MessageStyle, Provider, ReviewLevel } from './types';
 import { interactiveMenu, c } from './ui';
 import { t } from './i18n';
 
@@ -94,6 +94,7 @@ export function loadConfig(providerOverride?: Provider): Config {
   const recentCommits = nonNegativeInt(local.recentCommits) ?? nonNegativeInt(global.recentCommits);
 
   const titleMaxLength = positiveNumber(local.titleMaxLength) ?? positiveNumber(global.titleMaxLength);
+  const messageStyle = messageStyleValue(local.messageStyle) ?? messageStyleValue(global.messageStyle);
 
   return {
     language,
@@ -104,7 +105,12 @@ export function loadConfig(providerOverride?: Provider): Config {
     reviewConcurrency,
     recentCommits,
     titleMaxLength,
+    messageStyle,
   };
+}
+
+function messageStyleValue(value: unknown): MessageStyle | undefined {
+  return value === 'detailed' || value === 'simple' ? value : undefined;
 }
 
 function nonNegativeInt(value: unknown): number | undefined {

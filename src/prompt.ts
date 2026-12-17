@@ -1,4 +1,4 @@
-import { Language, ReviewLevel } from './types';
+import { Language, MessageStyle, ReviewLevel } from './types';
 import { buildDiffForPrompt } from './diff';
 
 /** provider 정보가 없을 때의 기본 diff 용량 (명령줄 인자 길이 제한 고려) */
@@ -16,11 +16,24 @@ export function createDetailedPrompt(params: {
   diffBudget?: number;
   recentCommits?: string[];
   refinement?: { previousMessage: string; feedback: string } | null;
+  messageStyle?: MessageStyle;
 }): string {
   const { language, stagedStatus, stagedStat, diff, issueKey, reviewSummary } = params;
   const styleHint = buildStyleHint(language, params.recentCommits) + buildRefinementHint(params.refinement);
   // lock/빌드 산출물 제외 + 파일별 공평 분배로 용량 내 diff 구성
   const analysisSnippet = buildDiffForPrompt(diff || '', params.diffBudget ?? defaultDiffBudget());
+
+  if ((params.messageStyle ?? 'detailed') === 'detailed') {
+    return buildRichPrompt({
+      language,
+      stagedStatus,
+      stagedStat,
+      analysisSnippet,
+      issueKey,
+      reviewSummary,
+      extraHints: styleHint,
+    });
+  }
 
   if (language === 'en') {
     let issueHint = '';
@@ -145,6 +158,100 @@ Generate ONLY the commit message, no quotes:`;
 }
 
 /**
+ * 풍부한(detailed) 형식의 커밋 메시지 프롬프트
+ * 제목 + 변경 이유/요약 단락 + 파일별 다중 항목 + (필요 시) BREAKING CHANGE
+ */
+function buildRichPrompt(p: {
+  language: Language;
+  stagedStatus: string;
+  stagedStat: string;
+  analysisSnippet: string;
+  issueKey?: string | null;
+  reviewSummary?: string | null;
+  extraHints: string;
+}): string {
+  const isEn = p.language === 'en';
+  const langRule = isEn
+    ? 'Write everything in English.'
+    : 'Write everything in Korean using Hangul (한글) and standard English technical terms ONLY. NEVER use Hanja / Chinese characters (漢字) or Japanese.';
+
+  const issueHint = p.issueKey
+    ? `
+BRANCH ISSUE/TICKET DETECTED:
+- The current branch is associated with ticket ${p.issueKey}. Include it in the title (e.g. feat(${p.issueKey}): ... or [${p.issueKey}] feat: ...)
+`
+    : '';
+  const reviewHint = p.reviewSummary
+    ? `
+REVIEW SUMMARY (append verbatim as the last block, after one blank line):
+${p.reviewSummary}
+`
+    : '';
+
+  const example = isEn
+    ? `feat: Add token-based authentication
+
+Replace session auth with JWT because sessions were not invalidated on expiry.
+Login now refreshes tokens automatically.
+
+src/auth.ts:
+- Issue and verify JWT access tokens
+- Refresh expired tokens with the refresh token
+
+src/ui/Login.vue:
+- Show login errors returned by the API
+
+BREAKING CHANGE: /api/login now returns { accessToken, refreshToken }`
+    : `feat: 토큰 기반 인증으로 전환
+
+세션 만료 시 무효화가 되지 않던 문제로 세션 인증을 JWT로 교체함.
+로그인 후 토큰이 만료되면 자동으로 갱신됨.
+
+src/auth.ts:
+- JWT access 토큰 발급 및 검증 로직 구현
+- refresh 토큰으로 만료된 토큰 갱신
+
+src/ui/Login.vue:
+- API가 반환한 로그인 오류 메시지 표시
+
+BREAKING CHANGE: /api/login 응답이 { accessToken, refreshToken } 형식으로 변경됨`;
+
+  return `You are a senior engineer writing a git commit message. Analyze the staged changes and write a rich, informative Conventional Commit message.
+
+ANALYZE THE CHANGES CAREFULLY:
+- Understand WHY the change was made, not only what lines changed
+- Identify the change type: feat, fix, refactor, perf, style, docs, test, build, ci, chore
+- Notice deleted/renamed files, API or behavior changes, config and dependency changes
+${issueHint}${reviewHint}${p.extraHints}
+MESSAGE STRUCTURE:
+1. TITLE: "<type>(<optional scope>): <summary>" — max 50 characters, imperative, no trailing period
+2. One blank line
+3. SUMMARY: 1-3 lines explaining why the change was made and its overall effect
+4. One blank line
+5. FILE SECTIONS: for each meaningful file, a "path:" line followed by 1-4 "- " bullet items describing concrete changes
+   - Separate file sections with one blank line
+   - Group trivial files (formatting, lock files) into a single short bullet under the most related section or omit them
+   - Each bullet under 80 characters
+6. FOOTER (only if applicable): "BREAKING CHANGE: <description>" when public API, CLI options, config or behavior changes incompatibly
+${langRule}
+
+Git Diff Stat:
+${p.stagedStat}
+
+Git Status (Staged only):
+${p.stagedStatus}
+
+Changes Analysis:
+${p.analysisSnippet}
+
+EXAMPLE OF THE EXPECTED FORMAT (structure only, do not copy the content):
+
+${example}
+
+Output ONLY the commit message. No preamble, no explanation, no quotes, no code fences:`;
+}
+
+/**
  * 저장소의 최근 커밋 제목을 참고하여 scope 표기, 어조, 티켓 표기 방식 등을 맞추도록 안내
  */
 function buildStyleHint(language: Language, recentCommits?: string[]): string {
@@ -182,7 +289,7 @@ export function createSimplePrompt(language: Language, stagedStatus: string): st
 }
 
 export function createNoHanjaRetryPrompt(originalMessage: string): string {
-  return `Rewrite the following git commit message so that ALL Chinese characters / Hanja (한자, 漢字) are replaced with natural Korean Hangul (한글) or standard English technical terms. Keep the exact Conventional Commit structure (title, two blank lines, filename descriptions) and output ONLY the rewritten commit message with no explanation:
+  return `Rewrite the following git commit message so that ALL Chinese characters / Hanja (한자, 漢字) are replaced with natural Korean Hangul (한글) or standard English technical terms. Keep the exact structure and line breaks of the message (title, summary, file sections, footers) and output ONLY the rewritten commit message with no explanation:
 
 ${originalMessage}`;
 }

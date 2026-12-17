@@ -1,6 +1,8 @@
 export type Language = 'ko' | 'en';
 export type Provider = 'agy' | 'claude';
 export type ReviewLevel = 'light' | 'standard' | 'strict';
+/** detailed: 요약 + 파일별 다중 항목 + BREAKING CHANGE / simple: 제목 + 파일별 한 줄 */
+export type MessageStyle = 'detailed' | 'simple';
 
 export interface Config {
   language: Language;
@@ -15,6 +17,8 @@ export interface Config {
   recentCommits?: number;
   /** 커밋 제목 최대 길이 (초과 시 경고, 기본 72) */
   titleMaxLength?: number;
+  /** 커밋 메시지 형식 (기본 detailed) */
+  messageStyle?: MessageStyle;
 }
 
 export interface GitChangeStats {

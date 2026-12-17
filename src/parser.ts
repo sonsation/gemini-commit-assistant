@@ -1,4 +1,4 @@
-import { ReviewLevel, ReviewResult } from './types';
+import { MessageStyle, ReviewLevel, ReviewResult } from './types';
 
 const HANJA_REGEX = /[\u4E00-\u9FFF\u3400-\u4DBF\uF900-\uFAFF]/;
 
@@ -31,8 +31,13 @@ export function checkTitleLength(
 export function formatCommitMessage(
   rawMessage: string,
   issueKey?: string | null,
-  reviewSummary?: string | null
+  reviewSummary?: string | null,
+  style: MessageStyle = 'simple'
 ): string {
+  if (style === 'detailed') {
+    return formatRichCommitMessage(rawMessage, issueKey, reviewSummary);
+  }
+
   // 1. 앞뒤 따옴표, 백틱, 코드블록 펜스, CLI 잔여 로그 정리
   let cleaned = rawMessage
     .trim()
@@ -123,6 +128,116 @@ export function formatCommitMessage(
   }
 
   return formatted;
+}
+
+const CONVENTIONAL_TITLE_REGEX =
+  /^(?:\[[^\]]+\]\s*)?(?:feat|fix|refactor|style|docs|test|perf|chore|build|ci|revert)(?:\([^)]+\))?!?:\s*\S/i;
+const GENERIC_TITLE_REGEX = /^[a-zA-Z]+(\([^)]+\))?!?:\s*\S/;
+/** "path:" 또는 "path: 설명" 형태의 파일 줄 */
+const FILE_LINE_REGEX =
+  /^`?([^\s:`\0-\x1f]+(?:\.[a-zA-Z0-9_-]+|\/)|Dockerfile|Makefile|LICENSE|README|CHANGELOG[^\s:]*)`?:(?:\s+(.*))?$/iu;
+const FOOTER_REGEX = /^(BREAKING[ -]CHANGE|Refs?|Closes|Fixes|Resolves|Co-authored-by|Reviewed-by)(?::|\s#)\s*\S/i;
+const BULLET_REGEX = /^\s*[-*•]\s+/;
+
+function cleanRawResponse(raw: string): string[] {
+  return raw
+    .trim()
+    .replace(/^["'`]+|["'`]+$/g, '')
+    .replace(/^Loaded cached credentials\.?/g, '')
+    .split(/\r?\n/)
+    .map((l) => l.replace(/\s+$/, ''))
+    .filter((l) => !/^\s*```/.test(l));
+}
+
+function stripEmphasis(s: string): string {
+  return s.replace(/^[*_]+|[*_]+$/g, '').trim();
+}
+
+/**
+ * 풍부한(detailed) 형식으로 정제
+ * 제목 / 요약 단락 / 파일별 항목(1개면 한 줄, 여러 개면 목록) / footer(BREAKING CHANGE 등) / 리뷰 요약
+ */
+export function formatRichCommitMessage(
+  rawMessage: string,
+  issueKey?: string | null,
+  reviewSummary?: string | null
+): string {
+  const lines = cleanRawResponse(rawMessage);
+  const trimmed = lines.map((l) => stripEmphasis(l.trim()));
+
+  let titleIdx = trimmed.findIndex((l) => CONVENTIONAL_TITLE_REGEX.test(l) && !FILE_LINE_REGEX.test(l));
+  if (titleIdx === -1) {
+    titleIdx = trimmed.findIndex((l) => GENERIC_TITLE_REGEX.test(l) && !FILE_LINE_REGEX.test(l));
+  }
+  if (titleIdx === -1) titleIdx = trimmed.findIndex(Boolean);
+  if (titleIdx === -1) return '';
+
+  let title = trimmed[titleIdx];
+  const summary: string[] = [];
+  const sections: { file: string; items: string[] }[] = [];
+  const footers: string[] = [];
+  let current: { file: string; items: string[] } | null = null;
+  const reviewFirstLine = reviewSummary ? reviewSummary.split('\n')[0].trim() : null;
+  let inReviewBlock = false;
+
+  for (let i = titleIdx + 1; i < trimmed.length; i++) {
+    const line = trimmed[i];
+    if (!line) {
+      inReviewBlock = false;
+      continue;
+    }
+    // AI가 리뷰 요약을 그대로 출력한 경우 — 아래에서 원본으로 다시 붙이므로 건너뜀
+    if (reviewFirstLine && line === reviewFirstLine) {
+      inReviewBlock = true;
+      continue;
+    }
+    if (inReviewBlock) continue;
+
+    if (FOOTER_REGEX.test(line)) {
+      footers.push(line);
+      current = null;
+      continue;
+    }
+
+    const isBullet = BULLET_REGEX.test(line);
+    const content = stripEmphasis(line.replace(BULLET_REGEX, ''));
+    const fileMatch = content.match(FILE_LINE_REGEX);
+
+    if (fileMatch) {
+      // "- path: 설명" 처럼 목록 안의 파일 줄도 새 섹션으로 취급
+      current = { file: fileMatch[1], items: [] };
+      sections.push(current);
+      if (fileMatch[2]) current.items.push(fileMatch[2].trim());
+      continue;
+    }
+
+    if (current) {
+      current.items.push(content);
+    } else if (isBullet) {
+      summary.push(`- ${content}`);
+    } else {
+      summary.push(content);
+    }
+  }
+
+  if (issueKey && title && !title.includes(issueKey)) {
+    title = `[${issueKey}] ${title}`;
+  }
+
+  const blocks: string[] = [title];
+  if (summary.length > 0) blocks.push(summary.join('\n'));
+  for (const section of sections) {
+    if (section.items.length === 0) continue;
+    if (section.items.length === 1) {
+      blocks.push(`${section.file}: ${section.items[0]}`);
+    } else {
+      blocks.push(`${section.file}:\n${section.items.map((it) => `- ${it}`).join('\n')}`);
+    }
+  }
+  if (footers.length > 0) blocks.push(footers.join('\n'));
+  if (reviewSummary) blocks.push(reviewSummary.trim());
+
+  return blocks.join('\n\n');
 }
 
 /**

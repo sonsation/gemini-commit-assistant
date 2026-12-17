@@ -85,3 +85,49 @@ test('mergeReviewResults: 빈 입력', () => {
   const merged = mergeReviewResults([], 'strict');
   assert.equal(merged.hasIssues, false);
 });
+
+test('formatCommitMessage(detailed): 요약·파일별 목록·footer 구성', () => {
+  const raw = [
+    'Here is your commit message:',
+    '```',
+    'feat: 토큰 기반 인증으로 전환',
+    '',
+    '세션 만료 문제로 JWT 인증으로 교체함.',
+    '',
+    '**src/auth.ts:**',
+    '- JWT 발급 및 검증',
+    '* 만료 토큰 갱신',
+    '',
+    '- `src/ui/Login.vue`: 오류 메시지 표시',
+    '',
+    'BREAKING CHANGE: /api/login 응답 형식 변경',
+    '```',
+  ].join('\n');
+  const out = formatCommitMessage(raw, null, null, 'detailed');
+  assert.equal(
+    out,
+    [
+      'feat: 토큰 기반 인증으로 전환',
+      '',
+      '세션 만료 문제로 JWT 인증으로 교체함.',
+      '',
+      'src/auth.ts:\n- JWT 발급 및 검증\n- 만료 토큰 갱신',
+      '',
+      'src/ui/Login.vue: 오류 메시지 표시',
+      '',
+      'BREAKING CHANGE: /api/login 응답 형식 변경',
+    ].join('\n')
+  );
+});
+
+test('formatCommitMessage(detailed): 리뷰 요약 중복 없이 마지막에 추가하고 이슈 키 부착', () => {
+  const summary = '[Review: light]\n- Security: Passed';
+  const raw = 'fix: 버그 수정\n\nsrc/a.ts: null 체크 추가\n\n[Review: light]\n- Security: Passed';
+  const out = formatCommitMessage(raw, 'PROJ-7', summary, 'detailed');
+  assert.equal(out, `[PROJ-7] fix: 버그 수정\n\nsrc/a.ts: null 체크 추가\n\n${summary}`);
+});
+
+test('formatCommitMessage(detailed): 기존 한 줄 형식 응답도 그대로 수용', () => {
+  const out = formatCommitMessage('docs: 문서 갱신\n\n\nREADME.md: 사용법 추가\n\n\nCHANGELOG.md: 변경 내역 추가', null, null, 'detailed');
+  assert.equal(out, 'docs: 문서 갱신\n\nREADME.md: 사용법 추가\n\nCHANGELOG.md: 변경 내역 추가');
+});
