@@ -47,6 +47,7 @@ import {
   applyFileSelection,
 } from './git';
 import { groupFileDiffs } from './diff';
+import { expandShortFlags } from './args';
 import {
   executeAiCli,
   executeParallelAiCli,
@@ -236,7 +237,7 @@ async function configureSettings(scope: 'global' | 'local', currentLang: Languag
 }
 
 async function main() {
-  const args = process.argv.slice(2);
+  const args = expandShortFlags(process.argv.slice(2));
 
   // 플래그 파싱
   let stageAllFlag = false;
