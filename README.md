@@ -67,7 +67,7 @@ git aic  # git ai-commit
 | `--all`, `-a`         | Stage all files before generating commit message                     |
 | `--select`, `-s`      | Select changed files one by one and commit                           |
 | `--review`, `-r`      | Review staged changes and include review in commit (`light` \| `standard` \| `strict`) |
-| `--configure`         | Change language / AI CLI / model / review level settings             |
+| `--configure`         | Change language / AI CLI / model / review level / commit style       |
 | `--provider`          | Use a specific AI CLI for this run (`agy` \| `claude`)               |
 | `--print`, `-p`       | Print the generated message to stdout only (no commit; logs go to stderr) |
 | `--yes`, `-y`         | Commit the generated message without asking (aborts on critical review) |
@@ -123,7 +123,7 @@ Add these keys directly to the global (`~/.gemini-commit-config.json`) or projec
 | `reviewConcurrency` | `3`     | Number of AI CLI processes for parallel review               |
 | `recentCommits`     | `10`    | Recent commit titles used as style reference (`0` disables)  |
 | `titleMaxLength`    | `72`    | Warn when the commit title exceeds this length               |
-| `messageStyle`      | `"detailed"` | `"detailed"` (summary + per-file lists) or `"simple"` (one line per file) |
+| `messageStyle`      | `"detailed"` | `"detailed"`, `"simple"` or `"oneline"` (also selectable in `aic --configure`) |
 | `updateCheck`       | `true`  | Show a notice on run when a new version is available         |
 
 ```json
@@ -137,6 +137,14 @@ Add these keys directly to the global (`~/.gemini-commit-config.json`) or projec
 ```
 
 ## 📝 Commit Message Format
+
+Pick a style with `aic --configure` (global or per project), or set `messageStyle` in the config file.
+
+| Style                  | Format                                                        |
+| ---------------------- | ------------------------------------------------------------- |
+| `detailed` *(default)* | Title + why summary + per-file bullet lists + `BREAKING CHANGE` |
+| `simple`               | Title + one line per file                                     |
+| `oneline`              | Title only                                                    |
 
 The default (`detailed`) format looks like this. Files with a single item are shown on one line.
 

@@ -67,7 +67,7 @@ git aic  # (git ai-commit)
 | `--all`, `-a`         | 모든 파일을 staging 후 커밋 메시지 생성                        |
 | `--select`, `-s`      | 변경된 파일을 하나씩 선택하여 커밋                             |
 | `--review`, `-r`      | 변경사항 사전 점검(코드 리뷰) 및 커밋 본문에 결과 반영 (`light` \| `standard` \| `strict`) |
-| `--configure`         | 언어 / AI CLI / 모델 / 기본 리뷰 레벨 설정 변경                |
+| `--configure`         | 언어 / AI CLI / 모델 / 기본 리뷰 레벨 / 커밋 스타일 설정 변경  |
 | `--provider`          | 이번 실행에만 사용할 AI CLI 지정 (`agy` \| `claude`)           |
 | `--print`, `-p`       | 생성된 메시지를 stdout으로만 출력 (커밋하지 않음, 안내는 stderr) |
 | `--yes`, `-y`         | 확인 없이 생성된 메시지로 바로 커밋 (Critical 리뷰 시 중단)    |
@@ -122,7 +122,7 @@ aic --agy               # 이번 실행에만 agy 사용
 | `reviewConcurrency` | `3`    | 병렬 리뷰 시 동시에 실행할 AI CLI 수                   |
 | `recentCommits`     | `10`   | 스타일 참고용으로 읽을 최근 커밋 수 (`0`이면 비활성)  |
 | `titleMaxLength`    | `72`   | 커밋 제목 길이 경고 기준                              |
-| `messageStyle`      | `"detailed"` | `"detailed"`(요약+파일별 목록) 또는 `"simple"`(파일별 한 줄) |
+| `messageStyle`      | `"detailed"` | `"detailed"`, `"simple"`, `"oneline"` 중 선택 (`aic --configure`에서도 설정 가능) |
 | `updateCheck`       | `true` | 실행 시 새 버전 알림 여부                             |
 
 ```json
@@ -136,6 +136,14 @@ aic --agy               # 이번 실행에만 agy 사용
 ```
 
 ## 📝 커밋 메시지 형식
+
+`aic --configure`에서 글로벌 또는 프로젝트별로 스타일을 고를 수 있습니다. 설정 파일의 `messageStyle`로 직접 지정해도 됩니다.
+
+| 스타일                 | 형식                                                     |
+| ---------------------- | -------------------------------------------------------- |
+| `detailed` *(기본값)*  | 제목 + 변경 이유 요약 + 파일별 목록 + `BREAKING CHANGE`  |
+| `simple`               | 제목 + 파일별 한 줄                                      |
+| `oneline`              | 제목 한 줄만                                             |
 
 기본(`detailed`) 형식은 다음과 같습니다. 항목이 하나뿐인 파일은 한 줄로 표시됩니다.
 

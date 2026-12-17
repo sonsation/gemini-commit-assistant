@@ -9,7 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- 📝 **Rich commit messages** (default): title, why/what summary, per-file bullet lists and `BREAKING CHANGE` footer (`messageStyle: "simple"` keeps the previous format)
+- 📝 **Rich commit messages** (default): title, why/what summary, per-file bullet lists and `BREAKING CHANGE` footer (`"simple"` keeps the previous format, `"oneline"` writes the title only)
+- 🎨 **Commit style in `aic --configure`**: Choose `detailed` / `simple` / `oneline` per global or project settings
 - ⬆️ **`aic --update`**: Updates from the latest GitHub release package of `sonsation/gemini-commit-assistant`
 - 🆕 **New version notice**: Shows a notice on run when a newer release exists (checked at most every 12 hours, `updateCheck: false` to disable)
 - 🔢 **`aic --version`**
