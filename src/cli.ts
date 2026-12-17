@@ -54,6 +54,7 @@ import { expandShortFlags } from './args';
 import {
   getCurrentVersion,
   compareVersions,
+  checkForNewerVersion,
   fetchLatestRelease,
   installReleasePackage,
   markUpdated,
@@ -487,6 +488,15 @@ async function main() {
   }
 
   console.log(`${c.magenta}${t(lang, 'welcome')}${c.reset}`);
+
+  // 새 버전 알림 (12시간에 한 번만 네트워크 확인, 최대 1.5초 대기, 실패 시 조용히 넘어감)
+  // --print(훅/스크립트)·CI 환경·AIC_NO_UPDATE_CHECK·updateCheck: false 에서는 생략
+  if (!printFlag && !process.env.CI && !process.env.AIC_NO_UPDATE_CHECK && config.updateCheck !== false) {
+    const newer = await checkForNewerVersion();
+    if (newer) {
+      console.log(`${c.yellow}${t(lang, 'update_notice', newer, getCurrentVersion())}${c.reset}`);
+    }
+  }
 
   // Git 저장소 확인
   if (!isInsideGitRepo()) {

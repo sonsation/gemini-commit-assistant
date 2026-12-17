@@ -106,6 +106,7 @@ export function loadConfig(providerOverride?: Provider): Config {
     recentCommits,
     titleMaxLength,
     messageStyle,
+    updateCheck: typeof local.updateCheck === 'boolean' ? local.updateCheck : global.updateCheck,
   };
 }
 

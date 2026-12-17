@@ -19,6 +19,8 @@ export interface Config {
   titleMaxLength?: number;
   /** 커밋 메시지 형식 (기본 detailed) */
   messageStyle?: MessageStyle;
+  /** 실행 시 새 버전 확인 여부 (기본 true) */
+  updateCheck?: boolean;
 }
 
 export interface GitChangeStats {
