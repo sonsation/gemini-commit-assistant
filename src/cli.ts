@@ -42,6 +42,8 @@ import {
   getStagedFilesDiffList,
   getRecentCommitSubjects,
   getAmendDiffBase,
+  installCommitMsgHook,
+  uninstallCommitMsgHook,
   createIndexSnapshot,
   cleanupIndexSnapshot,
   getChangedFiles,
@@ -308,13 +310,15 @@ async function main() {
       arg === '--configure' ||
       arg === '--config-global' ||
       arg === '--config-local' ||
+      arg === '--install-hook' ||
+      arg === '--uninstall-hook' ||
       arg === '--help' ||
       arg === '-h'
     ) {
       action = arg;
     } else {
       console.log(`${c.red}❌ Unknown option: ${arg}${c.reset}`);
-      console.log('Usage: aic [--all|-a] [--select|-s] [--review|-r [light|standard|strict]] [--print|-p] [--yes|-y] [--amend] [--provider <agy|claude>] [--configure] [--setup|--unsetup] [--help|-h]');
+      console.log('Usage: aic [--all|-a] [--select|-s] [--review|-r [light|standard|strict]] [--print|-p] [--yes|-y] [--amend] [--provider <agy|claude>] [--configure] [--setup|--unsetup] [--install-hook|--uninstall-hook] [--help|-h]');
       process.exit(1);
     }
   }
@@ -366,6 +370,18 @@ async function main() {
       process.exit(1);
     }
     process.exit(0);
+  }
+
+  if (action === '--install-hook' || action === '--uninstall-hook') {
+    if (!isInsideGitRepo()) {
+      console.log(`${c.red}${t(lang, 'not_git_repo')}${c.reset}`);
+      process.exit(1);
+    }
+    const installing = action === '--install-hook';
+    const res = installing ? installCommitMsgHook() : uninstallCommitMsgHook();
+    const key = `${installing ? 'hook_install' : 'hook_uninstall'}_${res}`;
+    console.log(`${res === 'ok' ? c.green : c.yellow}${t(lang, key)}${c.reset}`);
+    process.exit(res === 'ok' ? 0 : 1);
   }
 
   if (action === '--config-global') {

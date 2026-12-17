@@ -434,6 +434,70 @@ export function commitInteractive(options: CommitOptions = {}): number {
   return res.status ?? 1;
 }
 
+const HOOK_MARKER = '# aic-prepare-commit-msg';
+
+/**
+ * prepare-commit-msg 훅 스크립트
+ * - 메시지 소스가 없거나 commit.template만 있는 일반 `git commit`에서만 동작 (-m/-F/merge/squash/amend 제외)
+ * - aic 실패 시에도 커밋을 막지 않음
+ */
+const HOOK_SCRIPT = `#!/bin/sh
+${HOOK_MARKER} (installed by gemini-commit-assistant: aic --uninstall-hook to remove)
+case "$2" in
+  ""|template) ;;
+  *) exit 0 ;;
+esac
+[ -n "$AIC_SKIP_HOOK" ] && exit 0
+command -v aic >/dev/null 2>&1 || exit 0
+msg=$(aic --print 2>/dev/null) || exit 0
+[ -z "$msg" ] && exit 0
+{ printf '%s\\n' "$msg"; cat "$1"; } > "$1.aic" && mv "$1.aic" "$1"
+exit 0
+`;
+
+function getHookPath(): string | null {
+  const hooksDir = runGit(['rev-parse', '--git-path', 'hooks']);
+  if (!hooksDir) return null;
+  return path.join(path.resolve(hooksDir), 'prepare-commit-msg');
+}
+
+export type HookResult = 'ok' | 'exists' | 'not_found' | 'failed';
+
+/**
+ * 현재 저장소에 prepare-commit-msg 훅 설치 (aic가 설치하지 않은 기존 훅은 덮어쓰지 않음)
+ */
+export function installCommitMsgHook(): HookResult {
+  try {
+    const hookPath = getHookPath();
+    if (!hookPath) return 'failed';
+    if (fs.existsSync(hookPath) && !fs.readFileSync(hookPath, 'utf8').includes(HOOK_MARKER)) {
+      return 'exists';
+    }
+    fs.mkdirSync(path.dirname(hookPath), { recursive: true });
+    fs.writeFileSync(hookPath, HOOK_SCRIPT, { encoding: 'utf8', mode: 0o755 });
+    fs.chmodSync(hookPath, 0o755);
+    return 'ok';
+  } catch {
+    return 'failed';
+  }
+}
+
+/**
+ * aic가 설치한 prepare-commit-msg 훅 제거
+ */
+export function uninstallCommitMsgHook(): HookResult {
+  try {
+    const hookPath = getHookPath();
+    if (!hookPath) return 'failed';
+    if (!fs.existsSync(hookPath)) return 'not_found';
+    if (!fs.readFileSync(hookPath, 'utf8').includes(HOOK_MARKER)) return 'exists';
+    fs.unlinkSync(hookPath);
+    return 'ok';
+  } catch {
+    return 'failed';
+  }
+}
+
 export function setupGitAlias(): boolean {
   try {
     execSync('git config --global alias.aic "!aic"', { stdio: 'ignore' });
