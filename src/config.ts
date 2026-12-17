@@ -87,7 +87,13 @@ export function loadConfig(providerOverride?: Provider): Config {
   // 모델-제공자 호환성 보정
   model = sanitizeModelForProvider(provider, model);
 
-  return { language, provider, model, reviewLevel };
+  const timeoutSeconds = positiveNumber(local.timeoutSeconds) ?? positiveNumber(global.timeoutSeconds);
+
+  return { language, provider, model, reviewLevel, timeoutSeconds };
+}
+
+function positiveNumber(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined;
 }
 
 /**
@@ -98,9 +104,13 @@ export function saveConfig(
   settings: { language: Language; provider?: Provider; model?: string; reviewLevel?: ReviewLevel }
 ): void {
   const filePath = target === 'global' ? GLOBAL_CONFIG_FILE : LOCAL_CONFIG_FILE;
-  const payload: Record<string, string> = {
+  // 대화형 설정에서 다루지 않는 키(timeoutSeconds 등)는 보존
+  const existing = readJsonFile<Record<string, unknown>>(filePath) || {};
+  const payload: Record<string, unknown> = {
+    ...existing,
     language: settings.language,
   };
+  delete payload.model;
   if (settings.provider) payload.provider = settings.provider;
   if (settings.model) payload.model = settings.model;
   if (settings.reviewLevel) payload.reviewLevel = settings.reviewLevel;

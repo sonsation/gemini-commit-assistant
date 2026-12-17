@@ -368,6 +368,7 @@ async function main() {
 
   const provider = config.provider || 'agy';
   const model = config.model;
+  const timeoutMs = config.timeoutSeconds ? config.timeoutSeconds * 1000 : undefined;
 
   // AI CLI 설치 확인
   if (!isCommandAvailable(provider)) {
@@ -472,7 +473,7 @@ async function main() {
             diff: fileDiff.diff,
             fileName: fileDiff.file,
           });
-          return executeAiCli({ provider, prompt, model });
+          return executeAiCli({ provider, prompt, model, timeoutMs });
         },
         3
       );
@@ -495,6 +496,7 @@ async function main() {
         provider,
         prompt: reviewPrompt,
         model,
+        timeoutMs,
       });
 
       spinner.stop(singleResult.success);
@@ -544,17 +546,19 @@ async function main() {
       provider,
       prompt: detailedPrompt,
       model,
+      timeoutMs,
     });
 
     let aiMessage = result.output;
 
-    // 만약 메시지가 너무 짧거나 실패한 경우 단순 프롬프트 재시도
-    if (!result.success || aiMessage.length < 30) {
+    // 만약 메시지가 너무 짧거나 실패한 경우 단순 프롬프트 재시도 (타임아웃이면 재시도하지 않음)
+    if (!result.timedOut && (!result.success || aiMessage.length < 30)) {
       const simplePrompt = createSimplePrompt(lang, stagedStatus);
       result = await executeAiCli({
         provider,
         prompt: simplePrompt,
         model,
+        timeoutMs,
       });
       aiMessage = result.output;
     }
@@ -565,6 +569,7 @@ async function main() {
         provider,
         prompt: createNoHanjaRetryPrompt(aiMessage),
         model,
+        timeoutMs,
       });
       if (retryResult.success && retryResult.output) {
         aiMessage = retryResult.output;
@@ -574,7 +579,7 @@ async function main() {
     spinner.stop(result.success && Boolean(aiMessage));
 
     if (!result.success || !aiMessage) {
-      console.log(`\n${c.yellow}${t(lang, 'ai_no_response')}${c.reset}`);
+      console.log(`\n${c.yellow}${t(lang, result.timedOut ? 'ai_timeout' : 'ai_no_response')}${c.reset}`);
       console.log(`${c.cyan}${t(lang, 'fallback_editor')}${c.reset}\n`);
       process.exit(commitInteractive());
     }

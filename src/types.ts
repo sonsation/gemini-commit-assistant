@@ -7,6 +7,8 @@ export interface Config {
   model?: string;
   provider?: Provider;
   reviewLevel?: ReviewLevel;
+  /** AI CLI 응답 대기 시간(초). 초과 시 프로세스를 종료하고 에디터로 대체 */
+  timeoutSeconds?: number;
 }
 
 export interface GitChangeStats {
