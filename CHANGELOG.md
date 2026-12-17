@@ -5,12 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.1] - 2026-12-17
+
+### Added
+
+- 🎨 **Commit style presets in `aic --configure`**: Choose `detailed` (default) / `simple` / `oneline` per global or project settings
+
+### Fixed
+
+- 🚀 Release workflow now accepts release tags with or without the `v` prefix (`1.2.1` or `v1.2.1`); previously the package was not attached for tags without `v`
+
 ## [1.1.0] - 2026-12-17
 
 ### Added
 
-- 📝 **Rich commit messages** (default): title, why/what summary, per-file bullet lists and `BREAKING CHANGE` footer (`"simple"` keeps the previous format, `"oneline"` writes the title only)
-- 🎨 **Commit style in `aic --configure`**: Choose `detailed` / `simple` / `oneline` per global or project settings
+- 📝 **Rich commit messages** (default): title, why/what summary, per-file bullet lists and `BREAKING CHANGE` footer (`messageStyle: "simple"` keeps the previous format)
 - ⬆️ **`aic --update`**: Updates from the latest GitHub release package of `sonsation/gemini-commit-assistant`
 - 🆕 **New version notice**: Shows a notice on run when a newer release exists (checked at most every 12 hours, `updateCheck: false` to disable)
 - 🔢 **`aic --version`**
