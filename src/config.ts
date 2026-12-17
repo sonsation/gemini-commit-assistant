@@ -91,7 +91,13 @@ export function loadConfig(providerOverride?: Provider): Config {
 
   const reviewConcurrency = positiveNumber(local.reviewConcurrency) ?? positiveNumber(global.reviewConcurrency);
 
-  return { language, provider, model, reviewLevel, timeoutSeconds, reviewConcurrency };
+  const recentCommits = nonNegativeInt(local.recentCommits) ?? nonNegativeInt(global.recentCommits);
+
+  return { language, provider, model, reviewLevel, timeoutSeconds, reviewConcurrency, recentCommits };
+}
+
+function nonNegativeInt(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : undefined;
 }
 
 function positiveNumber(value: unknown): number | undefined {

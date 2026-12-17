@@ -40,6 +40,7 @@ import {
   setupGitAlias,
   unsetupGitAlias,
   getStagedFilesDiffList,
+  getRecentCommitSubjects,
   createIndexSnapshot,
   cleanupIndexSnapshot,
   getChangedFiles,
@@ -464,6 +465,7 @@ async function main() {
 
   const stagedStatus = getStagedNameStatus();
   const stagedStat = getStagedStat();
+  const recentCommits = getRecentCommitSubjects(config.recentCommits ?? 10);
 
   const reviewLevel: ReviewLevel = reviewLevelOverride || config.reviewLevel || 'standard';
   let reviewSummaryForCommit: string | null = null;
@@ -482,6 +484,7 @@ async function main() {
       issueKey,
       reviewSummary,
       diffBudget,
+      recentCommits,
     });
 
     let result = await executeAiCli({ provider, prompt: detailedPrompt, model, timeoutMs });

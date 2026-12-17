@@ -14,8 +14,10 @@ export function createDetailedPrompt(params: {
   issueKey?: string | null;
   reviewSummary?: string | null;
   diffBudget?: number;
+  recentCommits?: string[];
 }): string {
   const { language, stagedStatus, stagedStat, diff, issueKey, reviewSummary } = params;
+  const styleHint = buildStyleHint(language, params.recentCommits);
   // lock/빌드 산출물 제외 + 파일별 공평 분배로 용량 내 diff 구성
   const analysisSnippet = buildDiffForPrompt(diff || '', params.diffBudget ?? defaultDiffBudget());
 
@@ -44,7 +46,7 @@ ANALYZE THE CHANGES CAREFULLY:
 - Look at file extensions and diff content to understand what changed
 - Identify if changes are: code improvements, style/formatting, documentation, features, bug fixes, tests, or cleanup
 - Pay attention to deleted files, formatting changes, whitespace fixes
-${issueHint}${reviewHint}
+${issueHint}${reviewHint}${styleHint}
 GENERATE MESSAGE IN THIS FORMAT:
 
 TITLE (50 chars max):
@@ -105,7 +107,7 @@ ANALYZE THE CHANGES CAREFULLY:
 - Look at file extensions and diff content to understand what changed
 - Identify if changes are: code improvements, style/formatting, documentation, features, bug fixes, tests, or cleanup
 - Pay attention to deleted files, formatting changes, whitespace fixes
-${issueHint}${reviewHint}
+${issueHint}${reviewHint}${styleHint}
 GENERATE MESSAGE IN THIS FORMAT:
 
 TITLE (50 chars max):
@@ -139,6 +141,21 @@ src/components/LoadingSpinner.vue: 비동기 작업 중 사용자 경험 개선
 CRITICAL: Use exactly TWO newlines between title and body, and TWO newlines between each file.
 Keep descriptions under 80 characters.
 Generate ONLY the commit message, no quotes:`;
+}
+
+/**
+ * 저장소의 최근 커밋 제목을 참고하여 scope 표기, 어조, 티켓 표기 방식 등을 맞추도록 안내
+ */
+function buildStyleHint(language: Language, recentCommits?: string[]): string {
+  if (!recentCommits || recentCommits.length === 0) return '';
+  const list = recentCommits.slice(0, 20).map((s) => `- ${s}`).join('\n');
+  const langName = language === 'en' ? 'English' : 'Korean';
+  return `
+RECENT COMMIT TITLES IN THIS REPOSITORY (for style reference only):
+${list}
+- Match their conventions (scope usage, ticket format, tone, verb style) when it does not conflict with the format below.
+- Still write the message in ${langName}. Do NOT copy these titles.
+`;
 }
 
 export function createSimplePrompt(language: Language, stagedStatus: string): string {

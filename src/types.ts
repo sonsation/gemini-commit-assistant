@@ -11,6 +11,8 @@ export interface Config {
   timeoutSeconds?: number;
   /** 병렬 리뷰 시 동시에 실행할 AI CLI 프로세스 수 (기본 3) */
   reviewConcurrency?: number;
+  /** 스타일 참고용으로 프롬프트에 넣을 최근 커밋 제목 수 (0이면 비활성, 기본 10) */
+  recentCommits?: number;
 }
 
 export interface GitChangeStats {

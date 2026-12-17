@@ -298,6 +298,15 @@ export function getStagedStat(): string {
   return runGit([...DIFF_ARGS, '--cached', '--stat']);
 }
 
+/**
+ * 최근 커밋 제목 목록 (저장소의 커밋 메시지 컨벤션 학습용, merge 커밋 제외)
+ */
+export function getRecentCommitSubjects(limit = 10): string[] {
+  if (limit <= 0 || !hasHeadCommit()) return [];
+  const out = runGit(['log', `-n${limit}`, '--no-merges', '--format=%s']);
+  return out ? out.split('\n').map((l) => l.trim()).filter(Boolean) : [];
+}
+
 export function getCurrentBranch(): string {
   return runGit(['rev-parse', '--abbrev-ref', 'HEAD']);
 }
