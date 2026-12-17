@@ -46,7 +46,15 @@ import {
   applyFileSelection,
 } from './git';
 import { groupFileDiffs } from './diff';
-import { executeAiCli, executeParallelAiCli, isCommandAvailable, fetchAvailableModels, getDiffBudget } from './ai';
+import {
+  executeAiCli,
+  executeParallelAiCli,
+  isCommandAvailable,
+  fetchAvailableModels,
+  getDiffBudget,
+  killActiveAiProcesses,
+  AiExecutionResult,
+} from './ai';
 import { createDetailedPrompt, createSimplePrompt, createReviewPrompt, createNoHanjaRetryPrompt } from './prompt';
 import { formatCommitMessage, parseReviewOutput, mergeReviewResults, containsHanja } from './parser';
 import { c, interactiveMenu, interactiveMultiSelect, MultiSelectOption, promptInput, Spinner } from './ui';
@@ -460,8 +468,56 @@ async function main() {
   const reviewLevel: ReviewLevel = reviewLevelOverride || config.reviewLevel || 'standard';
   let reviewSummaryForCommit: string | null = null;
 
+  /**
+   * 커밋 메시지 생성 (상세 프롬프트 → 실패 시 단순 프롬프트 → 한자 포함 시 재작성)
+   */
+  const generateMessage = async (
+    reviewSummary: string | null
+  ): Promise<{ result: AiExecutionResult; aiMessage: string }> => {
+    const detailedPrompt = createDetailedPrompt({
+      language: lang,
+      stagedStatus,
+      stagedStat,
+      diff: stagedDiff,
+      issueKey,
+      reviewSummary,
+      diffBudget,
+    });
+
+    let result = await executeAiCli({ provider, prompt: detailedPrompt, model, timeoutMs });
+    let aiMessage = result.output;
+
+    // 만약 메시지가 너무 짧거나 실패한 경우 단순 프롬프트 재시도 (타임아웃이면 재시도하지 않음)
+    if (!result.timedOut && (!result.success || aiMessage.length < 30)) {
+      const simplePrompt = createSimplePrompt(lang, stagedStatus);
+      result = await executeAiCli({ provider, prompt: simplePrompt, model, timeoutMs });
+      aiMessage = result.output;
+    }
+
+    // 한국어 모드에서 한자(Hanja)가 섞인 경우 순수 한글로 1회 자동 재작성 요청
+    if (result.success && aiMessage && lang === 'ko' && containsHanja(aiMessage)) {
+      const retryResult = await executeAiCli({
+        provider,
+        prompt: createNoHanjaRetryPrompt(aiMessage),
+        model,
+        timeoutMs,
+      });
+      if (retryResult.success && retryResult.output) {
+        aiMessage = retryResult.output;
+      }
+    }
+
+    return { result, aiMessage };
+  };
+
+  // 리뷰와 동시에 시작한 메시지 생성 작업 (리뷰 요약은 formatCommitMessage가 본문 끝에 덧붙임)
+  let pendingGeneration: Promise<{ result: AiExecutionResult; aiMessage: string }> | null = null;
+
   // --review 옵션: 사전 점검 (단일 / 조건부 병렬 분석)
   if (reviewFlag) {
+    // 리뷰 대기 시간 동안 커밋 메시지를 미리 생성
+    pendingGeneration = generateMessage(null);
+
     const stagedFiles = getStagedFilesDiffList(stagedDiff);
     const concurrency = Math.max(1, Math.floor(config.reviewConcurrency || 3));
     // 작은 변경은 프로세스 1개로 처리하는 편이 빠름 (CLI 기동 비용이 수 초)
@@ -532,6 +588,7 @@ async function main() {
     const proceedChoice = await interactiveMenu(t(lang, 'review_proceed_prompt'), proceedOpts, 0);
 
     if (proceedChoice !== 0) {
+      killActiveAiProcesses();
       cleanupIndexSnapshot();
       console.log(`${c.yellow}${t(lang, 'review_cancelled')}${c.reset}`);
       process.exit(0);
@@ -543,53 +600,18 @@ async function main() {
 
   // 커밋 메시지 생성 및 대화형 메뉴 루프
   while (true) {
-    const detailedPrompt = createDetailedPrompt({
-      language: lang,
-      stagedStatus,
-      stagedStat,
-      diff: stagedDiff,
-      issueKey,
-      reviewSummary: reviewSummaryForCommit,
-      diffBudget,
-    });
-
     const modelLabel = model ? `${provider} / ${model}` : provider;
     const spinner = new Spinner(t(lang, 'ai_generating', modelLabel));
     spinner.start();
 
-    let result = await executeAiCli({
-      provider,
-      prompt: detailedPrompt,
-      model,
-      timeoutMs,
-    });
-
-    let aiMessage = result.output;
-
-    // 만약 메시지가 너무 짧거나 실패한 경우 단순 프롬프트 재시도 (타임아웃이면 재시도하지 않음)
-    if (!result.timedOut && (!result.success || aiMessage.length < 30)) {
-      const simplePrompt = createSimplePrompt(lang, stagedStatus);
-      result = await executeAiCli({
-        provider,
-        prompt: simplePrompt,
-        model,
-        timeoutMs,
-      });
-      aiMessage = result.output;
+    let generation: { result: AiExecutionResult; aiMessage: string };
+    if (pendingGeneration) {
+      generation = await pendingGeneration;
+      pendingGeneration = null;
+    } else {
+      generation = await generateMessage(reviewSummaryForCommit);
     }
-
-    // 한국어 모드에서 한자(Hanja)가 섞인 경우 순수 한글로 1회 자동 재작성 요청
-    if (result.success && aiMessage && lang === 'ko' && containsHanja(aiMessage)) {
-      const retryResult = await executeAiCli({
-        provider,
-        prompt: createNoHanjaRetryPrompt(aiMessage),
-        model,
-        timeoutMs,
-      });
-      if (retryResult.success && retryResult.output) {
-        aiMessage = retryResult.output;
-      }
-    }
+    const { result, aiMessage } = generation;
 
     spinner.stop(result.success && Boolean(aiMessage));
 

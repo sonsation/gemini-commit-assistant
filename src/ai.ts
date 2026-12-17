@@ -1,4 +1,4 @@
-import { spawn, spawnSync } from 'child_process';
+import { ChildProcess, spawn, spawnSync } from 'child_process';
 import os from 'os';
 import { Provider } from './types';
 
@@ -63,6 +63,36 @@ export interface AiExecutionResult {
   output: string;
   exitCode: number;
   timedOut?: boolean;
+}
+
+/** 실행 중인 AI CLI 프로세스 (종료/취소 시 함께 정리) */
+const activeChildren = new Set<ChildProcess>();
+let exitHandlerRegistered = false;
+
+/**
+ * 실행 중인 모든 AI CLI 프로세스 종료
+ * (리뷰 후 취소 등으로 백그라운드 생성 결과가 필요 없어졌을 때 고아 프로세스 방지)
+ */
+export function killActiveAiProcesses(): void {
+  for (const child of activeChildren) {
+    try {
+      child.kill('SIGTERM');
+    } catch {
+      // 무시
+    }
+  }
+  activeChildren.clear();
+}
+
+function trackChild(child: ChildProcess): void {
+  activeChildren.add(child);
+  const untrack = () => activeChildren.delete(child);
+  child.once('close', untrack);
+  child.once('error', untrack);
+  if (!exitHandlerRegistered) {
+    exitHandlerRegistered = true;
+    process.on('exit', killActiveAiProcesses);
+  }
 }
 
 /** 기본 AI CLI 응답 대기 시간 (초) */
@@ -169,6 +199,7 @@ export async function executeAiCli(params: {
       stdio: [useStdin ? 'pipe' : 'ignore', 'pipe', 'pipe'],
       env: AI_ENV,
     });
+    trackChild(child);
 
     let killTimer: NodeJS.Timeout | undefined;
     const timer = setTimeout(() => {
