@@ -267,8 +267,28 @@ export function applyFileSelection(files: ChangedFile[], selectedIndices: number
 // 외부 diff 도구/컬러 설정과 무관하게 항상 순수 텍스트 diff를 얻기 위한 공통 옵션
 const DIFF_ARGS = ['diff', '--no-ext-diff', '--no-color'];
 
-export function getStagedDiff(): string {
-  return runGit([...DIFF_ARGS, '--cached']);
+/** git의 빈 트리 해시 (부모가 없는 최초 커밋을 amend할 때 비교 기준) */
+const EMPTY_TREE = '4b825dc642cb6eb9a060e54bf8d69288fbee4904';
+
+/**
+ * --amend용 diff 기준 커밋: HEAD의 부모 (최초 커밋이면 빈 트리)
+ * HEAD가 없으면 null
+ */
+export function getAmendDiffBase(): string | null {
+  if (!hasHeadCommit()) return null;
+  const parent = runGit(['rev-parse', '--verify', '-q', 'HEAD^']);
+  return parent || EMPTY_TREE;
+}
+
+function cachedArgs(base?: string): string[] {
+  return base ? ['--cached', base] : ['--cached'];
+}
+
+/**
+ * staged diff (base 지정 시 base 커밋과 인덱스 비교 — amend 시 HEAD 변경분 포함)
+ */
+export function getStagedDiff(base?: string): string {
+  return runGit([...DIFF_ARGS, ...cachedArgs(base)]);
 }
 
 /**
@@ -290,20 +310,20 @@ export function getShortStatus(): string {
   return runGit(['status', '--short']);
 }
 
-export function getStagedNameStatus(): string {
-  return runGit([...DIFF_ARGS, '--cached', '--name-status']);
+export function getStagedNameStatus(base?: string): string {
+  return runGit([...DIFF_ARGS, ...cachedArgs(base), '--name-status']);
 }
 
-export function getStagedStat(): string {
-  return runGit([...DIFF_ARGS, '--cached', '--stat']);
+export function getStagedStat(base?: string): string {
+  return runGit([...DIFF_ARGS, ...cachedArgs(base), '--stat']);
 }
 
 /**
  * 최근 커밋 제목 목록 (저장소의 커밋 메시지 컨벤션 학습용, merge 커밋 제외)
  */
-export function getRecentCommitSubjects(limit = 10): string[] {
+export function getRecentCommitSubjects(limit = 10, skip = 0): string[] {
   if (limit <= 0 || !hasHeadCommit()) return [];
-  const out = runGit(['log', `-n${limit}`, '--no-merges', '--format=%s']);
+  const out = runGit(['log', `-n${limit}`, `--skip=${skip}`, '--no-merges', '--format=%s']);
   return out ? out.split('\n').map((l) => l.trim()).filter(Boolean) : [];
 }
 
@@ -356,12 +376,23 @@ export function getChangeStats(nameStatus?: string): GitChangeStats {
   return { added, modified, deleted };
 }
 
-export function commitWithFile(filePath: string): boolean {
-  const env: NodeJS.ProcessEnv = {
+export interface CommitOptions {
+  amend?: boolean;
+}
+
+function commitEnv(): NodeJS.ProcessEnv {
+  return {
     ...GIT_ENV,
+    // aic가 설치한 prepare-commit-msg 훅이 다시 AI를 호출하지 않도록 표시
+    AIC_SKIP_HOOK: '1',
     ...(activeSnapshotPath ? { GIT_INDEX_FILE: activeSnapshotPath } : {}),
   };
-  const res = spawnSync('git', [...GIT_COMMON_ARGS, 'commit', '-F', filePath], {
+}
+
+export function commitWithFile(filePath: string, options: CommitOptions = {}): boolean {
+  const env = commitEnv();
+  const amendArgs = options.amend ? ['--amend'] : [];
+  const res = spawnSync('git', [...GIT_COMMON_ARGS, 'commit', ...amendArgs, '-F', filePath], {
     stdio: 'inherit',
     env,
   });
@@ -373,11 +404,11 @@ export function commitWithFile(filePath: string): boolean {
   return false;
 }
 
-export function commitWithMessage(msg: string): boolean {
+export function commitWithMessage(msg: string, options: CommitOptions = {}): boolean {
   const tmpFile = path.join(os.tmpdir(), `aic_msg_${Date.now()}_${process.pid}.txt`);
   try {
     fs.writeFileSync(tmpFile, msg, 'utf8');
-    return commitWithFile(tmpFile);
+    return commitWithFile(tmpFile, options);
   } finally {
     try {
       if (fs.existsSync(tmpFile)) {
@@ -389,12 +420,10 @@ export function commitWithMessage(msg: string): boolean {
   }
 }
 
-export function commitInteractive(): number {
-  const env: NodeJS.ProcessEnv = {
-    ...GIT_ENV,
-    ...(activeSnapshotPath ? { GIT_INDEX_FILE: activeSnapshotPath } : {}),
-  };
-  const res = spawnSync('git', [...GIT_COMMON_ARGS, 'commit'], {
+export function commitInteractive(options: CommitOptions = {}): number {
+  const env = commitEnv();
+  const amendArgs = options.amend ? ['--amend'] : [];
+  const res = spawnSync('git', [...GIT_COMMON_ARGS, 'commit', ...amendArgs], {
     stdio: 'inherit',
     env,
   });

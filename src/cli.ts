@@ -41,6 +41,7 @@ import {
   unsetupGitAlias,
   getStagedFilesDiffList,
   getRecentCommitSubjects,
+  getAmendDiffBase,
   createIndexSnapshot,
   cleanupIndexSnapshot,
   getChangedFiles,
@@ -247,6 +248,7 @@ async function main() {
   let providerOverride: Provider | undefined;
   let printFlag = false;
   let yesFlag = false;
+  let amendFlag = false;
   let action: string | null = null;
 
   for (let i = 0; i < args.length; i++) {
@@ -284,6 +286,8 @@ async function main() {
       printFlag = true;
     } else if (arg === '--yes' || arg === '-y') {
       yesFlag = true;
+    } else if (arg === '--amend') {
+      amendFlag = true;
     } else if (arg === '--agy') {
       providerOverride = 'agy';
     } else if (arg === '--claude') {
@@ -310,7 +314,7 @@ async function main() {
       action = arg;
     } else {
       console.log(`${c.red}❌ Unknown option: ${arg}${c.reset}`);
-      console.log('Usage: aic [--all|-a] [--select|-s] [--review|-r [light|standard|strict]] [--print|-p] [--yes|-y] [--provider <agy|claude>] [--configure] [--setup|--unsetup] [--help|-h]');
+      console.log('Usage: aic [--all|-a] [--select|-s] [--review|-r [light|standard|strict]] [--print|-p] [--yes|-y] [--amend] [--provider <agy|claude>] [--configure] [--setup|--unsetup] [--help|-h]');
       process.exit(1);
     }
   }
@@ -408,6 +412,18 @@ async function main() {
   const timeoutMs = config.timeoutSeconds ? config.timeoutSeconds * 1000 : undefined;
   const diffBudget = getDiffBudget(provider);
 
+  // --amend: 직전 커밋의 변경분 + 현재 staged 변경분을 합쳐 메시지 생성
+  let diffBase: string | undefined;
+  if (amendFlag) {
+    const base = getAmendDiffBase();
+    if (!base) {
+      console.log(`${c.red}${t(lang, 'amend_no_head')}${c.reset}`);
+      process.exit(1);
+    }
+    diffBase = base;
+  }
+  const commitOptions = { amend: amendFlag };
+
   // AI CLI 설치 확인
   if (!isCommandAvailable(provider)) {
     console.log(`${c.yellow}${t(lang, 'provider_not_installed', provider)}${c.reset}\n`);
@@ -420,7 +436,7 @@ async function main() {
     if (fallbackChoice === 0) {
       console.log(`${c.cyan}${t(lang, 'fallback_editor')}${c.reset}\n`);
       createIndexSnapshot();
-      process.exit(commitInteractive());
+      process.exit(commitInteractive(commitOptions));
     } else {
       console.log(`${c.cyan}${t(lang, 'editor_cancelled')}${c.reset}`);
       process.exit(0);
@@ -428,7 +444,7 @@ async function main() {
   }
 
   // Staged 변경사항 확인
-  let stagedDiff = getStagedDiff();
+  let stagedDiff = getStagedDiff(diffBase);
   if (!stagedDiff) {
     const changedFiles = getChangedFiles();
     if (changedFiles.length === 0) {
@@ -492,9 +508,10 @@ async function main() {
     console.log(`${c.cyan}${t(lang, 'detected_issue', issueKey)}${c.reset}`);
   }
 
-  const stagedStatus = getStagedNameStatus();
-  const stagedStat = getStagedStat();
-  const recentCommits = getRecentCommitSubjects(config.recentCommits ?? 10);
+  const stagedStatus = getStagedNameStatus(diffBase);
+  const stagedStat = getStagedStat(diffBase);
+  // amend 시에는 고쳐 쓸 대상인 HEAD 커밋 제목은 참고에서 제외
+  const recentCommits = getRecentCommitSubjects(config.recentCommits ?? 10, amendFlag ? 1 : 0);
 
   const reviewLevel: ReviewLevel = reviewLevelOverride || config.reviewLevel || 'standard';
   let reviewSummaryForCommit: string | null = null;
@@ -667,7 +684,7 @@ async function main() {
         process.exit(1);
       }
       console.log(`${c.cyan}${t(lang, 'fallback_editor')}${c.reset}\n`);
-      process.exit(commitInteractive());
+      process.exit(commitInteractive(commitOptions));
     }
 
     // 포맷팅 정제
@@ -713,7 +730,7 @@ async function main() {
       : (commitActions[await interactiveMenu(t(lang, 'commit_prompt'), commitOpts, 0)] ?? 'cancel');
 
     if (action === 'yes') {
-      const ok = commitWithMessage(formattedMessage);
+      const ok = commitWithMessage(formattedMessage, commitOptions);
       if (ok) {
         notifyCommitSuccess(lang, 'commit_success');
         process.exit(0);
@@ -757,7 +774,7 @@ async function main() {
         editedContent = editedContent.replace(/^\uFEFF/, '').trim();
         if (editedContent.length > 0) {
           fs.writeFileSync(tmpFile, editedContent, 'utf8');
-          if (commitWithFile(tmpFile)) {
+          if (commitWithFile(tmpFile, commitOptions)) {
             notifyCommitSuccess(lang, 'edit_success');
           } else {
             cleanupIndexSnapshot();
@@ -782,7 +799,7 @@ async function main() {
     if (action === 'custom') {
       const custom = await promptInput(`${c.cyan}${t(lang, 'custom_message')}${c.reset} `);
       if (custom.length > 0) {
-        if (commitWithMessage(custom)) {
+        if (commitWithMessage(custom, commitOptions)) {
           notifyCommitSuccess(lang, 'custom_success');
           process.exit(0);
         } else {
