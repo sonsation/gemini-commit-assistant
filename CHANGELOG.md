@@ -5,6 +5,29 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- 💬 **Regenerate with instructions**: Revise the generated message with feedback such as "shorter" or "use fix:"
+- 🧭 **Repository style learning**: Recent commit titles are included as style reference (`recentCommits`)
+- 🖨️ **`--print` / `--yes`**: Non-interactive modes for scripts and automation
+- ✏️ **`--amend`**: Regenerate and amend the last commit message
+- 🪝 **`--install-hook` / `--uninstall-hook`**: `prepare-commit-msg` hook that pre-fills AI messages on plain `git commit`
+- 📏 **Title length warning** (`titleMaxLength`)
+- 🔗 **Combined short flags** (e.g. `-ar`)
+- ⏱️ **AI CLI timeout** (`timeoutSeconds`) and configurable review concurrency (`reviewConcurrency`)
+- 🧪 Unit tests for parser, diff budgeting and argument handling (`npm test`)
+
+### Changed
+
+- ⚡ Commit message generation now runs concurrently with `--review`
+- ⚡ Parallel review only for large diffs, with small files batched to reduce AI CLI process launches
+- ⚡ Diffs are budgeted per file and lock/generated files are summarized instead of sent in full
+- ⚡ `claude` receives prompts via stdin, allowing much larger diffs
+- 🛡️ Critical review findings now default to "Cancel"
+- 🧹 Claude model list updated to latest aliases; duplicate git invocations removed
+
 ## [1.0.8] - 2025-08-14
 
 ### Added

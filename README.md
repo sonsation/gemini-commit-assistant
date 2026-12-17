@@ -7,7 +7,9 @@
 AI-powered commit message generator supporting **Antigravity CLI (Gemini)** and **Claude Code CLI** with **Korean/English language support**.
 
 - 🤖 **Multi-Provider**: Seamlessly switch between Antigravity (`agy`) and Claude Code (`claude`)
-- 🔄 **Interactive Regenerate**: Retry commit message generation anytime
+- 🔄 **Interactive Regenerate**: Retry anytime, or regenerate with instructions like "shorter" or "use fix:"
+- 🧭 **Repository Style Learning**: Follows your existing conventions (scope, ticket format, tone) from recent commit titles
+- 🪝 **Hook & Script Friendly**: `--print`, `--yes`, and a `prepare-commit-msg` hook for plain `git commit`
 - 🎫 **Smart Issue Detection**: Extracts Jira/GitHub issue keys from git branches automatically
 - 📝 **Conventional Commits**: Clean title and file-by-file detailed body format
 
@@ -30,6 +32,19 @@ aic -r strict # deep inspection with strict mode
 
 # Stage all files and generate commit message
 aic --all # ai-commit --all
+aic -ar   # short flags can be combined (= -a -r)
+
+# Print the message only (no commit, for scripts)
+aic --print
+
+# Commit without confirmation
+aic --yes
+
+# Regenerate the last commit message (includes staged changes)
+aic --amend
+
+# Pre-fill AI messages on plain `git commit`
+aic --install-hook
 
 # Configure language (Korean/English)
 aic --configure # ai-commit --configure
@@ -44,11 +59,17 @@ git aic  # git ai-commit
 | Option                | Description                                                          |
 | --------------------- | -------------------------------------------------------------------- |
 | `--all`, `-a`         | Stage all files before generating commit message                     |
+| `--select`, `-s`      | Select changed files one by one and commit                           |
 | `--review`, `-r`      | Review staged changes and include review in commit (`light` \| `standard` \| `strict`) |
 | `--configure`         | Change language / AI CLI / model / review level settings             |
 | `--provider`          | Use a specific AI CLI for this run (`agy` \| `claude`)               |
+| `--print`, `-p`       | Print the generated message to stdout only (no commit; logs go to stderr) |
+| `--yes`, `-y`         | Commit the generated message without asking (aborts on critical review) |
+| `--amend`             | Regenerate the last commit message and `git commit --amend`          |
 | `--setup`             | Set up git alias (`git aic`)                                         |
 | `--unsetup`           | Remove git alias                                                     |
+| `--install-hook`      | Install a `prepare-commit-msg` hook in the current repository        |
+| `--uninstall-hook`    | Remove the hook installed by aic                                     |
 | `--help`, `-h`        | Show help                                                            |
 
 ## 🔍 Pre-commit Inspection (Review) & Parallel Analysis
@@ -61,7 +82,9 @@ aic -r light      # Fast check (secrets, leftover console.log, fatal crash risks
 aic -r strict     # Deep review (best practices, robustness, performance, typing)
 ```
 
-- **Conditional Parallel Analysis**: When 3+ files or large diffs are staged, files are automatically analyzed in parallel for speed and accuracy.
+- **Review and Message in Parallel**: The commit message is generated while the review runs, so reviewing adds almost no wait.
+- **Conditional Parallel Analysis**: Only large diffs are split into batched parallel reviews; small changes use a single AI call to avoid CLI startup overhead.
+- **Critical Guard**: When critical issues are found, the default choice becomes "Cancel", and `--yes`/`--print` abort.
 - **Embedded in Commit Log**: Review summaries (`[Review: <level>]`) are automatically appended to the commit body for future auditability.
 
 ## 🤖 Choosing an AI CLI (agy / claude)
@@ -81,6 +104,38 @@ aic --agy               # use agy for this run only
 The choice is stored as `"provider"` in both the global config
 (`~/.gemini-commit-config.json`) and the per-project `.aicrc`, with the
 project config taking precedence.
+
+## ⚙️ Advanced Settings
+
+Add these keys directly to the global (`~/.gemini-commit-config.json`) or project (`.aicrc`) config file.
+
+| Key                 | Default | Description                                                  |
+| ------------------- | ------- | ------------------------------------------------------------ |
+| `timeoutSeconds`    | `180`   | AI CLI response timeout (seconds); falls back to the editor  |
+| `reviewConcurrency` | `3`     | Number of AI CLI processes for parallel review               |
+| `recentCommits`     | `10`    | Recent commit titles used as style reference (`0` disables)  |
+| `titleMaxLength`    | `72`    | Warn when the commit title exceeds this length               |
+
+```json
+{
+  "language": "en",
+  "provider": "claude",
+  "model": "haiku",
+  "timeoutSeconds": 120,
+  "recentCommits": 20
+}
+```
+
+## 🪝 Git Hook
+
+```bash
+aic --install-hook     # installs .git/hooks/prepare-commit-msg
+git commit             # the editor opens with an AI message pre-filled
+aic --uninstall-hook   # remove it
+```
+
+- Skipped for `-m`, `-F`, merge, squash and amend commits; never blocks a commit when the AI fails.
+- Existing hooks created by other tools are never overwritten.
 
 ## 💰 Cost Benefits
 

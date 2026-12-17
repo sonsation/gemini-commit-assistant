@@ -7,7 +7,9 @@
 **Antigravity CLI (Gemini)** 및 **Claude Code CLI**를 지원하며 **한국어/영어**로 커밋 메시지를 자동 생성하는 도구입니다.
 
 - 🤖 **멀티 AI CLI 지원**: Antigravity (`agy`)와 Claude Code (`claude`) 중 자유롭게 선택
-- 🔄 **대화형 재생성 (Regenerate)**: 생성된 메시지가 마음에 들지 않을 때 원클릭으로 다시 생성
+- 🔄 **대화형 재생성 (Regenerate)**: 생성된 메시지가 마음에 들지 않을 때 원클릭으로 다시 생성하거나, "더 짧게"·"fix로" 같은 지시사항을 붙여 재생성
+- 🧭 **저장소 스타일 학습**: 최근 커밋 제목을 참고해 기존 컨벤션(scope, 티켓 표기, 어조)에 맞춰 작성
+- 🪝 **git 훅 / 스크립트 연동**: `--print`, `--yes`, `prepare-commit-msg` 훅으로 일반 `git commit`에서도 사용
 - 🎫 **브랜치 이슈 키 자동 감지**: 브랜치명에서 Jira/GitHub 이슈 번호(`PROJ-123`, `#45` 등)를 추출해 커밋 제목에 반영
 - 📝 **Conventional Commits 규격**: 제목 + 파일별 상세 설명 형식 자동 포맷팅
 
@@ -30,6 +32,19 @@ aic -r strict # 엄격 모드로 심층 점검
 
 # 모든 파일을 staging 후 커밋 메시지 생성
 aic --all # (ai-commit --all)
+aic -ar   # 짧은 옵션은 묶어 쓸 수 있습니다 (= -a -r)
+
+# 메시지만 출력 (커밋하지 않음, 스크립트용)
+aic --print
+
+# 확인 없이 바로 커밋
+aic --yes
+
+# 직전 커밋 메시지를 새로 생성하여 수정 (staged 변경분 포함)
+aic --amend
+
+# 일반 git commit에서도 AI 메시지가 자동으로 채워지도록 훅 설치
+aic --install-hook
 
 # 언어 설정 (한국어/영어)
 aic --configure # (ai-commit --configure)
@@ -44,11 +59,17 @@ git aic  # (git ai-commit)
 | 옵션                  | 설명                                                           |
 | --------------------- | -------------------------------------------------------------- |
 | `--all`, `-a`         | 모든 파일을 staging 후 커밋 메시지 생성                        |
+| `--select`, `-s`      | 변경된 파일을 하나씩 선택하여 커밋                             |
 | `--review`, `-r`      | 변경사항 사전 점검(코드 리뷰) 및 커밋 본문에 결과 반영 (`light` \| `standard` \| `strict`) |
 | `--configure`         | 언어 / AI CLI / 모델 / 기본 리뷰 레벨 설정 변경                |
 | `--provider`          | 이번 실행에만 사용할 AI CLI 지정 (`agy` \| `claude`)           |
+| `--print`, `-p`       | 생성된 메시지를 stdout으로만 출력 (커밋하지 않음, 안내는 stderr) |
+| `--yes`, `-y`         | 확인 없이 생성된 메시지로 바로 커밋 (Critical 리뷰 시 중단)    |
+| `--amend`             | 직전 커밋 메시지를 새로 생성하여 `git commit --amend`          |
 | `--setup`             | git alias 설정 (`git aic`)                                     |
 | `--unsetup`           | git alias 해제                                                 |
+| `--install-hook`      | 현재 저장소에 `prepare-commit-msg` 훅 설치                     |
+| `--uninstall-hook`    | aic가 설치한 훅 제거                                           |
 | `--help`, `-h`        | 도움말 표시                                                    |
 
 ## 🔍 사전 점검 (Review) 및 병렬 분석
@@ -61,7 +82,9 @@ aic -r light      # 빠른 점검 (시크릿 누출, console.log 잔여물, 치�
 aic -r strict     # 심층 점검 (클린코드, 성능, 예외 처리, 타입 안정성)
 ```
 
-- **조건부 병렬 분석**: 변경 파일이 3개 이상이거나 diff가 클 때 자동으로 파일별 병렬 AI 분석을 실행하여 대규모 변경사항도 신속하고 정확하게 점검합니다.
+- **리뷰와 메시지 동시 생성**: 리뷰가 진행되는 동안 커밋 메시지를 미리 생성하므로 추가 대기 시간이 거의 없습니다.
+- **조건부 병렬 분석**: diff가 클 때만 파일을 묶어 병렬로 분석합니다. 작은 변경은 AI 호출 1회로 처리해 CLI 기동 비용을 줄입니다.
+- **Critical 보호**: 치명적 문제가 발견되면 기본 선택이 "수정하러 가기"로 바뀌고, `--yes`/`--print`에서는 커밋을 중단합니다.
 - **커밋 메시지 자동 반영**: 점검 결과 요약이 커밋 본문(`[Review: <level>]`)에 영구 보존됩니다.
 
 ## 🤖 AI CLI 선택 (agy / claude)
@@ -80,6 +103,38 @@ aic --agy               # 이번 실행에만 agy 사용
 
 설정은 글로벌(`~/.gemini-commit-config.json`)과 프로젝트별(`.aicrc`) 양쪽에
 `"provider"` 값으로 저장되며, 프로젝트 설정이 글로벌 설정보다 우선합니다.
+
+## ⚙️ 고급 설정
+
+글로벌(`~/.gemini-commit-config.json`) 또는 프로젝트(`.aicrc`) 설정 파일에 다음 키를 직접 추가할 수 있습니다.
+
+| 키                  | 기본값 | 설명                                                  |
+| ------------------- | ------ | ----------------------------------------------------- |
+| `timeoutSeconds`    | `180`  | AI CLI 응답 대기 시간(초). 초과 시 에디터로 대체      |
+| `reviewConcurrency` | `3`    | 병렬 리뷰 시 동시에 실행할 AI CLI 수                   |
+| `recentCommits`     | `10`   | 스타일 참고용으로 읽을 최근 커밋 수 (`0`이면 비활성)  |
+| `titleMaxLength`    | `72`   | 커밋 제목 길이 경고 기준                              |
+
+```json
+{
+  "language": "ko",
+  "provider": "claude",
+  "model": "haiku",
+  "timeoutSeconds": 120,
+  "recentCommits": 20
+}
+```
+
+## 🪝 git 훅 연동
+
+```bash
+aic --install-hook     # .git/hooks/prepare-commit-msg 설치
+git commit             # 에디터에 AI 메시지가 미리 채워짐
+aic --uninstall-hook   # 제거
+```
+
+- `-m`, `-F`, merge, squash, amend 커밋에서는 동작하지 않으며, AI 실패 시에도 커밋을 막지 않습니다.
+- 다른 도구가 설치한 기존 훅은 덮어쓰지 않습니다.
 
 ## 💰 비용상 이점
 
