@@ -45,12 +45,18 @@ import {
   getChangedFiles,
   applyFileSelection,
 } from './git';
+import { groupFileDiffs } from './diff';
 import { executeAiCli, executeParallelAiCli, isCommandAvailable, fetchAvailableModels, getDiffBudget } from './ai';
 import { createDetailedPrompt, createSimplePrompt, createReviewPrompt, createNoHanjaRetryPrompt } from './prompt';
 import { formatCommitMessage, parseReviewOutput, mergeReviewResults, containsHanja } from './parser';
 import { c, interactiveMenu, interactiveMultiSelect, MultiSelectOption, promptInput, Spinner } from './ui';
 import { t } from './i18n';
 import { Language, Provider, ReviewLevel, ReviewResult, ChangedFile } from './types';
+
+/** 이 크기(문자 수)를 넘는 diff만 병렬 리뷰 */
+const PARALLEL_REVIEW_THRESHOLD = 12000;
+/** 병렬 리뷰 시 한 번의 AI 호출에 담을 최소 diff 크기 */
+const MIN_REVIEW_BATCH_CHARS = 6000;
 
 function formatChangedFileLabel(file: ChangedFile): string {
   const statusPadded = file.status.padEnd(2, ' ');
@@ -457,16 +463,21 @@ async function main() {
   // --review 옵션: 사전 점검 (단일 / 조건부 병렬 분석)
   if (reviewFlag) {
     const stagedFiles = getStagedFilesDiffList(stagedDiff);
-    const isParallel = stagedFiles.length >= 3 || stagedDiff.length > 8000;
+    const concurrency = Math.max(1, Math.floor(config.reviewConcurrency || 3));
+    // 작은 변경은 프로세스 1개로 처리하는 편이 빠름 (CLI 기동 비용이 수 초)
+    const isParallel = concurrency > 1 && stagedFiles.length > 1 && stagedDiff.length > PARALLEL_REVIEW_THRESHOLD;
+    // 묶음 수가 동시 실행 수에 가깝도록 파일을 병합하여 프로세스 실행 횟수 최소화
+    const batchChars = Math.min(diffBudget, Math.max(MIN_REVIEW_BATCH_CHARS, Math.ceil(stagedDiff.length / concurrency)));
+    const reviewBatches = isParallel ? groupFileDiffs(stagedFiles, batchChars) : [];
 
     let reviewResult: ReviewResult;
 
-    if (isParallel && stagedFiles.length > 1) {
+    if (reviewBatches.length > 1) {
       const spinner = new Spinner(t(lang, 'review_analyzing_parallel', String(stagedFiles.length), reviewLevel));
       spinner.start();
 
       const aiResults = await executeParallelAiCli(
-        stagedFiles,
+        reviewBatches,
         async (fileDiff) => {
           const prompt = createReviewPrompt({
             language: lang,
@@ -477,7 +488,7 @@ async function main() {
           });
           return executeAiCli({ provider, prompt, model, timeoutMs });
         },
-        3
+        concurrency
       );
 
       spinner.stop(aiResults.some((r) => r.success));

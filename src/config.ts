@@ -89,7 +89,9 @@ export function loadConfig(providerOverride?: Provider): Config {
 
   const timeoutSeconds = positiveNumber(local.timeoutSeconds) ?? positiveNumber(global.timeoutSeconds);
 
-  return { language, provider, model, reviewLevel, timeoutSeconds };
+  const reviewConcurrency = positiveNumber(local.reviewConcurrency) ?? positiveNumber(global.reviewConcurrency);
+
+  return { language, provider, model, reviewLevel, timeoutSeconds, reviewConcurrency };
 }
 
 function positiveNumber(value: unknown): number | undefined {

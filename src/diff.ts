@@ -89,3 +89,32 @@ export function buildDiffForPrompt(fullDiff: string, budget: number): string {
     })
     .join('\n');
 }
+
+/**
+ * 작은 파일 diff들을 묶어 AI 호출(프로세스 실행) 횟수를 줄임
+ * - 순서를 유지하며 누적 길이가 maxChars를 넘기 전까지 한 묶음으로 병합
+ * - 단일 파일이 maxChars보다 크면 단독 묶음
+ */
+export function groupFileDiffs(files: FileDiff[], maxChars: number): FileDiff[] {
+  const groups: FileDiff[] = [];
+  let names: string[] = [];
+  let diffs: string[] = [];
+  let size = 0;
+
+  const flush = () => {
+    if (diffs.length === 0) return;
+    groups.push({ file: names.join(', '), diff: diffs.join('\n') });
+    names = [];
+    diffs = [];
+    size = 0;
+  };
+
+  for (const f of files) {
+    if (size > 0 && size + f.diff.length > maxChars) flush();
+    names.push(f.file);
+    diffs.push(f.diff);
+    size += f.diff.length + 1;
+  }
+  flush();
+  return groups;
+}

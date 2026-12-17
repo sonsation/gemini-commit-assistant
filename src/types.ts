@@ -9,6 +9,8 @@ export interface Config {
   reviewLevel?: ReviewLevel;
   /** AI CLI 응답 대기 시간(초). 초과 시 프로세스를 종료하고 에디터로 대체 */
   timeoutSeconds?: number;
+  /** 병렬 리뷰 시 동시에 실행할 AI CLI 프로세스 수 (기본 3) */
+  reviewConcurrency?: number;
 }
 
 export interface GitChangeStats {
