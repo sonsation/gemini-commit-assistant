@@ -245,6 +245,8 @@ async function main() {
   let reviewFlag = false;
   let reviewLevelOverride: ReviewLevel | undefined;
   let providerOverride: Provider | undefined;
+  let printFlag = false;
+  let yesFlag = false;
   let action: string | null = null;
 
   for (let i = 0; i < args.length; i++) {
@@ -278,6 +280,10 @@ async function main() {
       if (val === 'light' || val === 'standard' || val === 'strict') {
         reviewLevelOverride = val;
       }
+    } else if (arg === '--print' || arg === '--dry-run' || arg === '-p') {
+      printFlag = true;
+    } else if (arg === '--yes' || arg === '-y') {
+      yesFlag = true;
     } else if (arg === '--agy') {
       providerOverride = 'agy';
     } else if (arg === '--claude') {
@@ -304,14 +310,22 @@ async function main() {
       action = arg;
     } else {
       console.log(`${c.red}❌ Unknown option: ${arg}${c.reset}`);
-      console.log('Usage: aic [--all|-a] [--select|-s] [--review|-r [light|standard|strict]] [--provider <agy|claude>] [--configure] [--setup|--unsetup] [--help|-h]');
+      console.log('Usage: aic [--all|-a] [--select|-s] [--review|-r [light|standard|strict]] [--print|-p] [--yes|-y] [--provider <agy|claude>] [--configure] [--setup|--unsetup] [--help|-h]');
       process.exit(1);
     }
   }
 
-  // 설정 확인 (없으면 최초 실행)
+  // --print: 생성된 메시지만 stdout으로 출력 (진행 상황/안내는 stderr로 보내 파이프·훅에서 사용 가능)
+  const writeResult = process.stdout.write.bind(process.stdout);
+  if (printFlag) {
+    process.stdout.write = process.stderr.write.bind(process.stderr) as typeof process.stdout.write;
+  }
+  // 사용자 입력 없이 끝까지 진행하는 모드
+  const nonInteractive = printFlag || yesFlag;
+
+  // 설정 확인 (없으면 최초 실행 — 비대화형 모드에서는 기본값 사용)
   let config = loadConfig(providerOverride);
-  if (!fs.existsSync(GLOBAL_CONFIG_FILE)) {
+  if (!fs.existsSync(GLOBAL_CONFIG_FILE) && !nonInteractive) {
     config = await runFirstTimeSetup();
   }
 
@@ -397,6 +411,7 @@ async function main() {
   // AI CLI 설치 확인
   if (!isCommandAvailable(provider)) {
     console.log(`${c.yellow}${t(lang, 'provider_not_installed', provider)}${c.reset}\n`);
+    if (nonInteractive) process.exit(1);
     const fallbackChoice = await interactiveMenu(
       t(lang, 'editor_prompt'),
       [t(lang, 'action_yes'), t(lang, 'action_no')],
@@ -423,6 +438,10 @@ async function main() {
     }
 
     console.log(`${c.yellow}${t(lang, 'no_staged_files')}${c.reset}\n`);
+    if (nonInteractive) {
+      console.log(`${c.cyan}${t(lang, 'choose_action')}${c.reset}`);
+      process.exit(1);
+    }
     console.log(`${c.cyan}${t(lang, 'unstaged_files')}${c.reset}`);
     changedFiles.slice(0, 10).forEach((f) => console.log(`  ${formatChangedFileLabel(f)}`));
     if (changedFiles.length > 10) {
@@ -460,8 +479,10 @@ async function main() {
     }
   }
 
-  // 커밋 생성 도중 새로 staging된 파일이 포함되지 않도록 인덱스 스냅샷 생성
-  createIndexSnapshot();
+  // 커밋 생성 도중 새로 staging된 파일이 포함되지 않도록 인덱스 스냅샷 생성 (--print는 커밋하지 않으므로 생략)
+  if (!printFlag) {
+    createIndexSnapshot();
+  }
 
   console.log(`${c.cyan}${t(lang, 'analyzing_staged')}${c.reset}`);
 
@@ -602,17 +623,18 @@ async function main() {
     if (reviewResult.hasCritical) {
       console.log(`${c.red}${t(lang, 'review_critical_found')}${c.reset}\n`);
     }
-    const proceedChoice = await interactiveMenu(
-      t(lang, 'review_proceed_prompt'),
-      proceedOpts,
-      reviewResult.hasCritical ? 1 : 0
-    );
+    // 비대화형 모드: Critical이 있으면 중단, 없으면 그대로 진행
+    const proceedChoice = nonInteractive
+      ? reviewResult.hasCritical
+        ? 1
+        : 0
+      : await interactiveMenu(t(lang, 'review_proceed_prompt'), proceedOpts, reviewResult.hasCritical ? 1 : 0);
 
     if (proceedChoice !== 0) {
       killActiveAiProcesses();
       cleanupIndexSnapshot();
       console.log(`${c.yellow}${t(lang, 'review_cancelled')}${c.reset}`);
-      process.exit(0);
+      process.exit(nonInteractive ? 1 : 0);
     }
 
     reviewSummaryForCommit = reviewResult.commitSummary;
@@ -640,12 +662,21 @@ async function main() {
 
     if (!result.success || !aiMessage) {
       console.log(`\n${c.yellow}${t(lang, result.timedOut ? 'ai_timeout' : 'ai_no_response')}${c.reset}`);
+      if (nonInteractive) {
+        cleanupIndexSnapshot();
+        process.exit(1);
+      }
       console.log(`${c.cyan}${t(lang, 'fallback_editor')}${c.reset}\n`);
       process.exit(commitInteractive());
     }
 
     // 포맷팅 정제
     const formattedMessage = formatCommitMessage(aiMessage, issueKey, reviewSummaryForCommit);
+
+    if (printFlag) {
+      writeResult(`${formattedMessage}\n`);
+      process.exit(0);
+    }
 
     console.log(`\n${c.blue}============================================================${c.reset}`);
     console.log(`${c.green}${t(lang, 'ai_generated')}${c.reset}`);
@@ -677,7 +708,9 @@ async function main() {
       t(lang, 'action_no'),
     ];
 
-    const action = commitActions[await interactiveMenu(t(lang, 'commit_prompt'), commitOpts, 0)] ?? 'cancel';
+    const action = yesFlag
+      ? 'yes'
+      : (commitActions[await interactiveMenu(t(lang, 'commit_prompt'), commitOpts, 0)] ?? 'cancel');
 
     if (action === 'yes') {
       const ok = commitWithMessage(formattedMessage);
