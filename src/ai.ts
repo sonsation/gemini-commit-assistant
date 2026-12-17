@@ -243,13 +243,12 @@ export interface ModelItem {
  */
 export async function fetchAvailableModels(provider: Provider): Promise<ModelItem[]> {
   if (provider === 'claude') {
+    // 별칭(alias)은 Claude Code가 항상 최신 모델로 연결하므로 우선 노출
     return [
-      { id: 'opus', displayName: 'Opus (latest)' },
+      { id: 'haiku', displayName: 'Haiku (latest - fastest, recommended)' },
       { id: 'sonnet', displayName: 'Sonnet (latest)' },
-      { id: 'haiku', displayName: 'Haiku (latest - fastest)' },
-      { id: 'claude-opus-5', displayName: 'Claude Opus 5' },
-      { id: 'claude-sonnet-5', displayName: 'Claude Sonnet 5' },
-      { id: 'claude-haiku-4-5-20251001', displayName: 'Claude Haiku 4.5' },
+      { id: 'opus', displayName: 'Opus (latest)' },
+      { id: 'fable', displayName: 'Fable (latest - most capable)' },
     ];
   }
 
