@@ -57,7 +57,14 @@ import {
   AiExecutionResult,
 } from './ai';
 import { createDetailedPrompt, createSimplePrompt, createReviewPrompt, createNoHanjaRetryPrompt } from './prompt';
-import { formatCommitMessage, parseReviewOutput, mergeReviewResults, containsHanja } from './parser';
+import {
+  formatCommitMessage,
+  parseReviewOutput,
+  mergeReviewResults,
+  containsHanja,
+  checkTitleLength,
+  DEFAULT_TITLE_MAX_LENGTH,
+} from './parser';
 import { c, interactiveMenu, interactiveMultiSelect, MultiSelectOption, promptInput, Spinner } from './ui';
 import { t } from './i18n';
 import { Language, Provider, ReviewLevel, ReviewResult, ChangedFile } from './types';
@@ -643,6 +650,13 @@ async function main() {
     console.log(`${c.green}${t(lang, 'ai_generated')}${c.reset}`);
     console.log(`${c.bold}"${formattedMessage}"${c.reset}`);
     console.log(`${c.blue}============================================================${c.reset}\n`);
+
+    // 제목 길이 검증
+    const titleMax = config.titleMaxLength || DEFAULT_TITLE_MAX_LENGTH;
+    const titleCheck = checkTitleLength(formattedMessage, titleMax);
+    if (titleCheck.tooLong) {
+      console.log(`${c.yellow}${t(lang, 'title_too_long', String(titleCheck.length), String(titleMax))}${c.reset}\n`);
+    }
 
     // 변경사항 통계 출력 (이미 조회한 name-status 재사용)
     const stats = getChangeStats(stagedStatus);

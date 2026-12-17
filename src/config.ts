@@ -93,7 +93,18 @@ export function loadConfig(providerOverride?: Provider): Config {
 
   const recentCommits = nonNegativeInt(local.recentCommits) ?? nonNegativeInt(global.recentCommits);
 
-  return { language, provider, model, reviewLevel, timeoutSeconds, reviewConcurrency, recentCommits };
+  const titleMaxLength = positiveNumber(local.titleMaxLength) ?? positiveNumber(global.titleMaxLength);
+
+  return {
+    language,
+    provider,
+    model,
+    reviewLevel,
+    timeoutSeconds,
+    reviewConcurrency,
+    recentCommits,
+    titleMaxLength,
+  };
 }
 
 function nonNegativeInt(value: unknown): number | undefined {

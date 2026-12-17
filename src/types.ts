@@ -13,6 +13,8 @@ export interface Config {
   reviewConcurrency?: number;
   /** 스타일 참고용으로 프롬프트에 넣을 최근 커밋 제목 수 (0이면 비활성, 기본 10) */
   recentCommits?: number;
+  /** 커밋 제목 최대 길이 (초과 시 경고, 기본 72) */
+  titleMaxLength?: number;
 }
 
 export interface GitChangeStats {

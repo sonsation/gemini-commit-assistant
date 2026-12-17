@@ -9,6 +9,22 @@ export function containsHanja(text: string): boolean {
   return HANJA_REGEX.test(text);
 }
 
+/** 커밋 제목 권장 최대 길이 (git 관례상 72자 초과 시 여러 도구에서 잘려 보임) */
+export const DEFAULT_TITLE_MAX_LENGTH = 72;
+
+/**
+ * 커밋 메시지 제목(첫 줄)의 길이가 제한을 넘는지 검사
+ * (한글 등 멀티바이트 문자도 1자로 계산)
+ */
+export function checkTitleLength(
+  message: string,
+  maxLength = DEFAULT_TITLE_MAX_LENGTH
+): { title: string; length: number; tooLong: boolean } {
+  const title = (message.split(/\r?\n/)[0] || '').trim();
+  const length = [...title].length;
+  return { title, length, tooLong: length > maxLength };
+}
+
 /**
  * AI가 생성한 원본 메시지를 Conventional Commits 서식으로 정제
  */
