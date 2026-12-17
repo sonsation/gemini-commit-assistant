@@ -1,11 +1,10 @@
 name: Release
 
-# v* 태그를 push하면 테스트·빌드 후 GitHub Release를 만들고 npm 패키지(.tgz)를 첨부한다.
-# `aic --update`는 이 .tgz를 내려받아 설치한다.
+# GitHub에서 Release를 발행(publish)하면 실행된다. (Release 화면에서 새 태그를 만들어 발행해도 동작)
+# 테스트·빌드 후 npm 패키지(.tgz)를 해당 Release에 첨부하며, `aic --update`는 이 .tgz를 내려받아 설치한다.
 on:
-  push:
-    tags:
-      - 'v*'
+  release:
+    types: [published]
 
 permissions:
   contents: write
@@ -13,8 +12,13 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.release.tag_name }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.release.tag_name }}
 
       - uses: actions/setup-node@v4
         with:
@@ -27,8 +31,8 @@ jobs:
       - name: Verify tag matches package.json version
         run: |
           PKG_TAG="v$(node -p "require('./package.json').version")"
-          if [ "$PKG_TAG" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match package.json version $PKG_TAG"
+          if [ "$PKG_TAG" != "$TAG" ]; then
+            echo "::error::Release tag $TAG does not match package.json version $PKG_TAG"
             exit 1
           fi
 
@@ -38,22 +42,22 @@ jobs:
       - name: Pack
         run: npm pack
 
-      - name: Extract release notes from CHANGELOG
+      - name: Attach package to the release
+        run: gh release upload "$TAG" gemini-commit-assistant-*.tgz --clobber
+
+      - name: Fill release notes from CHANGELOG (only when empty)
+        env:
+          RELEASE_BODY: ${{ github.event.release.body }}
         run: |
-          VERSION="${GITHUB_REF_NAME#v}"
+          if [ -n "$(printf '%s' "$RELEASE_BODY" | tr -d '[:space:]')" ]; then
+            echo "Release notes already written; keeping them."
+            exit 0
+          fi
+          VERSION="${TAG#v}"
           awk -v header="## [$VERSION]" '
             index($0, "## [") == 1 { if (found) exit; if (index($0, header) == 1) { found = 1; next } }
             found { print }
           ' CHANGELOG.md > release-notes.md
-          if [ ! -s release-notes.md ]; then
-            echo "Release $GITHUB_REF_NAME" > release-notes.md
+          if [ -s release-notes.md ]; then
+            gh release edit "$TAG" --notes-file release-notes.md
           fi
-          cat release-notes.md
-
-      - name: Create GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh release create "$GITHUB_REF_NAME" gemini-commit-assistant-*.tgz \
-            --title "$GITHUB_REF_NAME" \
-            --notes-file release-notes.md

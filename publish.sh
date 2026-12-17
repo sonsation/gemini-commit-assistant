@@ -79,7 +79,7 @@ while true; do
             git tag "v$PACKAGE_VERSION"
             git push origin "v$PACKAGE_VERSION"
             echo -e "${GREEN}✅ 태그 v$PACKAGE_VERSION가 생성되었습니다.${NC}"
-            echo -e "${CYAN}💡 GitHub Actions(Release 워크플로)가 릴리스를 만들고 패키지(.tgz)를 첨부합니다. (aic --update 배포 경로)${NC}"
+            echo -e "${CYAN}💡 GitHub에서 이 태그로 Release를 발행하면 Actions가 패키지(.tgz)를 첨부합니다. (aic --update 배포 경로)${NC}"
             ;;
         * )
             echo -e "${RED}❌ y, n, 또는 t를 입력해주세요.${NC}"

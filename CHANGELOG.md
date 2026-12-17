@@ -13,7 +13,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - ⬆️ **`aic --update`**: Updates from the latest GitHub release package of `sonsation/gemini-commit-assistant`
 - 🆕 **New version notice**: Shows a notice on run when a newer release exists (checked at most every 12 hours, `updateCheck: false` to disable)
 - 🔢 **`aic --version`**
-- 🚀 **Release workflow**: Pushing a `v*` tag builds, tests and publishes a GitHub Release with the npm package attached
+- 🚀 **Release workflow**: Publishing a GitHub Release runs tests, builds and attaches the npm package (`.tgz`) to it
 - 💬 **Regenerate with instructions**: Revise the generated message with feedback such as "shorter" or "use fix:"
 - 🧭 **Repository style learning**: Recent commit titles are included as style reference (`recentCommits`)
 - 🖨️ **`--print` / `--yes`**: Non-interactive modes for scripts and automation
