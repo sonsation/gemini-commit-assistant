@@ -3,7 +3,7 @@ name: 🐛 Bug Report
 about: AI 커밋 도구 사용 중 발생한 버그를 신고해주세요
 title: "[BUG] "
 labels: ["bug"]
-assignees: ["c17an"]
+assignees: ["sonsation"]
 ---
 
 ## 🐛 Bug Description

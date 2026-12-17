@@ -3,7 +3,7 @@ name: ✨ Feature Request
 about: AI 커밋 도구에 새로운 기능을 제안해주세요
 title: "[FEATURE] "
 labels: ["enhancement"]
-assignees: ["c17an"]
+assignees: ["sonsation"]
 ---
 
 ## ✨ Feature Description

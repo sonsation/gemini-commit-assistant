@@ -54,7 +54,7 @@ ${blue}  • Git alias 설정:${reset} ${green}aic --setup${reset}
 ${blue}  • 설정 변경:${reset} ${green}aic --configure${reset}
 ${blue}  • 도움말:${reset} ${green}aic --help${reset}
 
-${magenta}${bold}자세한 사용법: https://github.com/c17an/gemini-commit-assistant${reset}
+${magenta}${bold}자세한 사용법: https://github.com/sonsation/gemini-commit-assistant${reset}
 `);
 } else {
   console.log(`
@@ -77,6 +77,6 @@ ${blue}  • Set up Git alias:${reset} ${green}aic --setup${reset}
 ${blue}  • Change language:${reset} ${green}aic --configure${reset}
 ${blue}  • Show help:${reset} ${green}aic --help${reset}
 
-${magenta}${bold}Documentation: https://github.com/c17an/gemini-commit-assistant${reset}
+${magenta}${bold}Documentation: https://github.com/sonsation/gemini-commit-assistant${reset}
 `);
 }

@@ -3,7 +3,7 @@ name: ❓ Question / General Issue
 about: AI 커밋 도구 사용법이나 기타 문의사항이 있으신가요?
 title: "[QUESTION] "
 labels: ["question"]
-assignees: ["c17an"]
+assignees: ["sonsation"]
 ---
 
 ## ❓ Question

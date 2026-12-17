@@ -38,12 +38,12 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/c17an/gemini-commit-assistant.git"
+    "url": "git+https://github.com/sonsation/gemini-commit-assistant.git"
   },
   "bugs": {
-    "url": "https://github.com/c17an/gemini-commit-assistant/issues"
+    "url": "https://github.com/sonsation/gemini-commit-assistant/issues"
   },
-  "homepage": "https://github.com/c17an/gemini-commit-assistant#readme",
+  "homepage": "https://github.com/sonsation/gemini-commit-assistant#readme",
   "devDependencies": {
     "@types/node": "^26.6.4",
     "tsup": "^8.5.1",
