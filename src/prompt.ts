@@ -1,4 +1,10 @@
 import { Language, ReviewLevel } from './types';
+import { buildDiffForPrompt } from './diff';
+
+/** provider 정보가 없을 때의 기본 diff 용량 (명령줄 인자 길이 제한 고려) */
+function defaultDiffBudget(): number {
+  return process.platform === 'win32' ? 12000 : 25000;
+}
 
 export function createDetailedPrompt(params: {
   language: Language;
@@ -7,15 +13,11 @@ export function createDetailedPrompt(params: {
   diff: string;
   issueKey?: string | null;
   reviewSummary?: string | null;
+  diffBudget?: number;
 }): string {
   const { language, stagedStatus, stagedStat, diff, issueKey, reviewSummary } = params;
-  // Windows 및 터미널 인자 길이 제한(32KB)을 고려한 안전한 diff 절삭
-  const maxDiffLength = process.platform === 'win32' ? 12000 : 25000;
-  let truncatedDiff = diff || '';
-  if (truncatedDiff.length > maxDiffLength) {
-    truncatedDiff = truncatedDiff.slice(0, maxDiffLength) + '\n... (diff truncated)';
-  }
-  const analysisSnippet = truncatedDiff.split('\n').slice(0, 500).join('\n');
+  // lock/빌드 산출물 제외 + 파일별 공평 분배로 용량 내 diff 구성
+  const analysisSnippet = buildDiffForPrompt(diff || '', params.diffBudget ?? defaultDiffBudget());
 
   if (language === 'en') {
     let issueHint = '';
@@ -158,13 +160,10 @@ export function createReviewPrompt(params: {
   level: ReviewLevel;
   diff: string;
   fileName?: string;
+  diffBudget?: number;
 }): string {
   const { language, level, diff, fileName } = params;
-  const maxDiffLength = process.platform === 'win32' ? 12000 : 25000;
-  let truncatedDiff = diff || '';
-  if (truncatedDiff.length > maxDiffLength) {
-    truncatedDiff = truncatedDiff.slice(0, maxDiffLength) + '\n... (diff truncated)';
-  }
+  const truncatedDiff = buildDiffForPrompt(diff || '', params.diffBudget ?? defaultDiffBudget());
 
   const isEn = language === 'en';
   const fileContext = fileName ? (isEn ? `File: ${fileName}\n` : `대상 파일: ${fileName}\n`) : '';

@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import os from 'os';
 import { GitChangeStats, FileDiff, ChangedFile } from './types';
+import { splitDiffByFile } from './diff';
 
 const GIT_ENV = {
   ...process.env,
@@ -274,25 +275,7 @@ export function getStagedDiff(): string {
  * Staged diff를 개별 파일 단위(FileDiff)로 분할하여 반환
  */
 export function getStagedFilesDiffList(stagedDiff?: string): FileDiff[] {
-  const fullDiff = stagedDiff ?? getStagedDiff();
-  if (!fullDiff) return [];
-
-  const rawChunks = fullDiff.split(/(?=^diff --git )/m).filter(Boolean);
-  const result: FileDiff[] = [];
-
-  for (const chunk of rawChunks) {
-    const match = chunk.match(/^diff --git a\/(.+?) b\/(.+?)(?:\r?\n|$)/m);
-    let fileName = 'unknown';
-    if (match) {
-      fileName = match[2] !== '/dev/null' && match[2] !== 'dev/null' ? match[2] : match[1];
-    }
-    result.push({
-      file: fileName,
-      diff: chunk.trim(),
-    });
-  }
-
-  return result;
+  return splitDiffByFile(stagedDiff ?? getStagedDiff());
 }
 
 export function getUnstagedDiff(): string {

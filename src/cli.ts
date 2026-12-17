@@ -45,7 +45,7 @@ import {
   getChangedFiles,
   applyFileSelection,
 } from './git';
-import { executeAiCli, executeParallelAiCli, isCommandAvailable, fetchAvailableModels } from './ai';
+import { executeAiCli, executeParallelAiCli, isCommandAvailable, fetchAvailableModels, getDiffBudget } from './ai';
 import { createDetailedPrompt, createSimplePrompt, createReviewPrompt, createNoHanjaRetryPrompt } from './prompt';
 import { formatCommitMessage, parseReviewOutput, mergeReviewResults, containsHanja } from './parser';
 import { c, interactiveMenu, interactiveMultiSelect, MultiSelectOption, promptInput, Spinner } from './ui';
@@ -369,6 +369,7 @@ async function main() {
   const provider = config.provider || 'agy';
   const model = config.model;
   const timeoutMs = config.timeoutSeconds ? config.timeoutSeconds * 1000 : undefined;
+  const diffBudget = getDiffBudget(provider);
 
   // AI CLI 설치 확인
   if (!isCommandAvailable(provider)) {
@@ -472,6 +473,7 @@ async function main() {
             level: reviewLevel,
             diff: fileDiff.diff,
             fileName: fileDiff.file,
+            diffBudget,
           });
           return executeAiCli({ provider, prompt, model, timeoutMs });
         },
@@ -490,6 +492,7 @@ async function main() {
         language: lang,
         level: reviewLevel,
         diff: stagedDiff,
+        diffBudget,
       });
 
       const singleResult = await executeAiCli({
@@ -536,6 +539,7 @@ async function main() {
       diff: stagedDiff,
       issueKey,
       reviewSummary: reviewSummaryForCommit,
+      diffBudget,
     });
 
     const modelLabel = model ? `${provider} / ${model}` : provider;
