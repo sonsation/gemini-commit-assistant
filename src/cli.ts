@@ -455,7 +455,7 @@ async function main() {
 
   // --review 옵션: 사전 점검 (단일 / 조건부 병렬 분석)
   if (reviewFlag) {
-    const stagedFiles = getStagedFilesDiffList();
+    const stagedFiles = getStagedFilesDiffList(stagedDiff);
     const isParallel = stagedFiles.length >= 3 || stagedDiff.length > 8000;
 
     let reviewResult: ReviewResult;
@@ -592,8 +592,8 @@ async function main() {
     console.log(`${c.bold}"${formattedMessage}"${c.reset}`);
     console.log(`${c.blue}============================================================${c.reset}\n`);
 
-    // 변경사항 통계 출력
-    const stats = getChangeStats();
+    // 변경사항 통계 출력 (이미 조회한 name-status 재사용)
+    const stats = getChangeStats(stagedStatus);
     console.log(`${c.cyan}${t(lang, 'change_summary')}${c.reset}`);
     if (stats.added > 0) console.log(`${c.green}${t(lang, 'new_files', String(stats.added))}${c.reset}`);
     if (stats.modified > 0) console.log(`${c.yellow}${t(lang, 'modified_files', String(stats.modified))}${c.reset}`);

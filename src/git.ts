@@ -263,15 +263,18 @@ export function applyFileSelection(files: ChangedFile[], selectedIndices: number
   return true;
 }
 
+// 외부 diff 도구/컬러 설정과 무관하게 항상 순수 텍스트 diff를 얻기 위한 공통 옵션
+const DIFF_ARGS = ['diff', '--no-ext-diff', '--no-color'];
+
 export function getStagedDiff(): string {
-  return runGit(['diff', '--cached']);
+  return runGit([...DIFF_ARGS, '--cached']);
 }
 
 /**
  * Staged diff를 개별 파일 단위(FileDiff)로 분할하여 반환
  */
-export function getStagedFilesDiffList(): FileDiff[] {
-  const fullDiff = getStagedDiff();
+export function getStagedFilesDiffList(stagedDiff?: string): FileDiff[] {
+  const fullDiff = stagedDiff ?? getStagedDiff();
   if (!fullDiff) return [];
 
   const rawChunks = fullDiff.split(/(?=^diff --git )/m).filter(Boolean);
@@ -293,7 +296,7 @@ export function getStagedFilesDiffList(): FileDiff[] {
 }
 
 export function getUnstagedDiff(): string {
-  return runGit(['diff']);
+  return runGit(DIFF_ARGS);
 }
 
 export function getPorcelainStatus(): string {
@@ -305,11 +308,11 @@ export function getShortStatus(): string {
 }
 
 export function getStagedNameStatus(): string {
-  return runGit(['diff', '--cached', '--name-status']);
+  return runGit([...DIFF_ARGS, '--cached', '--name-status']);
 }
 
 export function getStagedStat(): string {
-  return runGit(['diff', '--cached', '--stat']);
+  return runGit([...DIFF_ARGS, '--cached', '--stat']);
 }
 
 export function getCurrentBranch(): string {
@@ -338,8 +341,8 @@ export function detectIssueKey(): string | null {
   return null;
 }
 
-export function getChangeStats(): GitChangeStats {
-  const status = getStagedNameStatus();
+export function getChangeStats(nameStatus?: string): GitChangeStats {
+  const status = nameStatus ?? getStagedNameStatus();
   if (!status) return { added: 0, modified: 0, deleted: 0 };
 
   const lines = status.split('\n').filter(Boolean);
