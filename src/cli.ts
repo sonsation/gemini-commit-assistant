@@ -585,7 +585,15 @@ async function main() {
       t(lang, 'review_proceed_yes'),
       t(lang, 'review_proceed_cancel'),
     ];
-    const proceedChoice = await interactiveMenu(t(lang, 'review_proceed_prompt'), proceedOpts, 0);
+    // 치명적 문제가 발견되면 기본 선택을 '수정하러 가기'로 두어 실수로 커밋되는 것을 방지
+    if (reviewResult.hasCritical) {
+      console.log(`${c.red}${t(lang, 'review_critical_found')}${c.reset}\n`);
+    }
+    const proceedChoice = await interactiveMenu(
+      t(lang, 'review_proceed_prompt'),
+      proceedOpts,
+      reviewResult.hasCritical ? 1 : 0
+    );
 
     if (proceedChoice !== 0) {
       killActiveAiProcesses();
