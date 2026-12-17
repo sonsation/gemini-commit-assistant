@@ -15,9 +15,10 @@ export function createDetailedPrompt(params: {
   reviewSummary?: string | null;
   diffBudget?: number;
   recentCommits?: string[];
+  refinement?: { previousMessage: string; feedback: string } | null;
 }): string {
   const { language, stagedStatus, stagedStat, diff, issueKey, reviewSummary } = params;
-  const styleHint = buildStyleHint(language, params.recentCommits);
+  const styleHint = buildStyleHint(language, params.recentCommits) + buildRefinementHint(params.refinement);
   // lock/빌드 산출물 제외 + 파일별 공평 분배로 용량 내 diff 구성
   const analysisSnippet = buildDiffForPrompt(diff || '', params.diffBudget ?? defaultDiffBudget());
 
@@ -155,6 +156,20 @@ RECENT COMMIT TITLES IN THIS REPOSITORY (for style reference only):
 ${list}
 - Match their conventions (scope usage, ticket format, tone, verb style) when it does not conflict with the format below.
 - Still write the message in ${langName}. Do NOT copy these titles.
+`;
+}
+
+/**
+ * 사용자가 '지시사항을 추가해 다시 생성'을 선택한 경우 이전 결과와 피드백을 전달
+ */
+function buildRefinementHint(refinement?: { previousMessage: string; feedback: string } | null): string {
+  if (!refinement || !refinement.feedback.trim()) return '';
+  return `
+PREVIOUS ATTEMPT (rejected by the user):
+${refinement.previousMessage}
+
+USER FEEDBACK — revise the commit message following this instruction (highest priority):
+${refinement.feedback.trim()}
 `;
 }
 

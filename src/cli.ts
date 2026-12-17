@@ -474,7 +474,8 @@ async function main() {
    * 커밋 메시지 생성 (상세 프롬프트 → 실패 시 단순 프롬프트 → 한자 포함 시 재작성)
    */
   const generateMessage = async (
-    reviewSummary: string | null
+    reviewSummary: string | null,
+    refinement: { previousMessage: string; feedback: string } | null = null
   ): Promise<{ result: AiExecutionResult; aiMessage: string }> => {
     const detailedPrompt = createDetailedPrompt({
       language: lang,
@@ -485,13 +486,14 @@ async function main() {
       reviewSummary,
       diffBudget,
       recentCommits,
+      refinement,
     });
 
     let result = await executeAiCli({ provider, prompt: detailedPrompt, model, timeoutMs });
     let aiMessage = result.output;
 
-    // 만약 메시지가 너무 짧거나 실패한 경우 단순 프롬프트 재시도 (타임아웃이면 재시도하지 않음)
-    if (!result.timedOut && (!result.success || aiMessage.length < 30)) {
+    // 만약 메시지가 너무 짧거나 실패한 경우 단순 프롬프트 재시도 (타임아웃/피드백 재생성이면 재시도하지 않음)
+    if (!result.timedOut && !refinement && (!result.success || aiMessage.length < 30)) {
       const simplePrompt = createSimplePrompt(lang, stagedStatus);
       result = await executeAiCli({ provider, prompt: simplePrompt, model, timeoutMs });
       aiMessage = result.output;
@@ -610,6 +612,7 @@ async function main() {
   }
 
   // 커밋 메시지 생성 및 대화형 메뉴 루프
+  let refinement: { previousMessage: string; feedback: string } | null = null;
   while (true) {
     const modelLabel = model ? `${provider} / ${model}` : provider;
     const spinner = new Spinner(t(lang, 'ai_generating', modelLabel));
@@ -620,8 +623,9 @@ async function main() {
       generation = await pendingGeneration;
       pendingGeneration = null;
     } else {
-      generation = await generateMessage(reviewSummaryForCommit);
+      generation = await generateMessage(reviewSummaryForCommit, refinement);
     }
+    refinement = null;
     const { result, aiMessage } = generation;
 
     spinner.stop(result.success && Boolean(aiMessage));
@@ -648,18 +652,19 @@ async function main() {
     if (stats.deleted > 0) console.log(`${c.red}${t(lang, 'deleted_files', String(stats.deleted))}${c.reset}`);
     console.log('');
 
+    const commitActions = ['yes', 'regenerate', 'regenerate_hint', 'edit', 'custom', 'cancel'] as const;
     const commitOpts = [
       t(lang, 'action_yes'),
       t(lang, 'action_regenerate'),
+      t(lang, 'action_regenerate_hint'),
       t(lang, 'action_edit'),
       t(lang, 'action_custom'),
       t(lang, 'action_no'),
     ];
 
-    const menuResult = await interactiveMenu(t(lang, 'commit_prompt'), commitOpts, 0);
+    const action = commitActions[await interactiveMenu(t(lang, 'commit_prompt'), commitOpts, 0)] ?? 'cancel';
 
-    // 0: Yes
-    if (menuResult === 0) {
+    if (action === 'yes') {
       const ok = commitWithMessage(formattedMessage);
       if (ok) {
         notifyCommitSuccess(lang, 'commit_success');
@@ -671,14 +676,22 @@ async function main() {
       }
     }
 
-    // 1: Regenerate
-    if (menuResult === 1) {
+    if (action === 'regenerate') {
       console.log(`\n${c.cyan}${t(lang, 'regenerating_message')}${c.reset}\n`);
       continue;
     }
 
-    // 2: Edit in Editor
-    if (menuResult === 2) {
+    // 지시사항(예: "더 짧게", "fix로")을 받아 이전 결과를 고쳐 다시 생성
+    if (action === 'regenerate_hint') {
+      const feedback = await promptInput(`${c.cyan}${t(lang, 'regenerate_hint_prompt')}${c.reset} `);
+      if (feedback) {
+        refinement = { previousMessage: formattedMessage, feedback };
+      }
+      console.log(`\n${c.cyan}${t(lang, 'regenerating_message')}${c.reset}\n`);
+      continue;
+    }
+
+    if (action === 'edit') {
       const tmpFile = path.join(os.tmpdir(), `aic_edit_${process.pid}.txt`);
       fs.writeFileSync(tmpFile, formattedMessage, 'utf8');
 
@@ -718,8 +731,7 @@ async function main() {
       process.exit(exitCode);
     }
 
-    // 3: Custom message
-    if (menuResult === 3) {
+    if (action === 'custom') {
       const custom = await promptInput(`${c.cyan}${t(lang, 'custom_message')}${c.reset} `);
       if (custom.length > 0) {
         if (commitWithMessage(custom)) {
@@ -738,8 +750,7 @@ async function main() {
       }
     }
 
-    // 4: Cancel
-    if (menuResult === 4) {
+    if (action === 'cancel') {
       cleanupIndexSnapshot();
       console.log(`${c.yellow}${t(lang, 'commit_cancelled')}${c.reset}`);
       process.exit(0);
