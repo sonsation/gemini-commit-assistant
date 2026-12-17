@@ -1,4 +1,4 @@
-import { Language, MessageStyle, ReviewLevel } from './types';
+import { DEFAULT_MESSAGE_STYLE, Language, MessageStyle, ReviewLevel } from './types';
 import { buildDiffForPrompt } from './diff';
 
 /** provider 정보가 없을 때의 기본 diff 용량 (명령줄 인자 길이 제한 고려) */
@@ -23,7 +23,18 @@ export function createDetailedPrompt(params: {
   // lock/빌드 산출물 제외 + 파일별 공평 분배로 용량 내 diff 구성
   const analysisSnippet = buildDiffForPrompt(diff || '', params.diffBudget ?? defaultDiffBudget());
 
-  if ((params.messageStyle ?? 'detailed') === 'detailed') {
+  const messageStyle = params.messageStyle ?? DEFAULT_MESSAGE_STYLE;
+  if (messageStyle === 'oneline') {
+    return buildOnelinePrompt({
+      language,
+      stagedStat,
+      analysisSnippet,
+      issueKey,
+      extraHints: styleHint,
+    });
+  }
+
+  if (messageStyle === 'detailed') {
     return buildRichPrompt({
       language,
       stagedStatus,
@@ -155,6 +166,44 @@ src/components/LoadingSpinner.vue: 비동기 작업 중 사용자 경험 개선
 CRITICAL: Use exactly TWO newlines between title and body, and TWO newlines between each file.
 Keep descriptions under 80 characters.
 Generate ONLY the commit message, no quotes:`;
+}
+
+/**
+ * 제목 한 줄(oneline) 형식의 커밋 메시지 프롬프트
+ */
+function buildOnelinePrompt(p: {
+  language: Language;
+  stagedStat: string;
+  analysisSnippet: string;
+  issueKey?: string | null;
+  extraHints: string;
+}): string {
+  const langRule =
+    p.language === 'en'
+      ? 'Write the summary in English.'
+      : 'Write the summary in Korean using Hangul (한글) and standard English technical terms ONLY. NEVER use Hanja / Chinese characters (漢字) or Japanese.';
+  const issueHint = p.issueKey
+    ? `\n- The current branch is associated with ticket ${p.issueKey}. Include it (e.g. feat(${p.issueKey}): ... or [${p.issueKey}] feat: ...)`
+    : '';
+  const example = p.language === 'en' ? 'feat(auth): Switch to token-based authentication' : 'feat(auth): 토큰 기반 인증으로 전환';
+
+  return `You are a git commit message generator. Summarize ALL staged changes in a SINGLE Conventional Commit title line.
+
+RULES:
+- Format: "<type>(<optional scope>): <summary>" — type is one of feat, fix, refactor, perf, style, docs, test, build, ci, chore
+- Max 50 characters, imperative mood, no trailing period
+- Output exactly ONE line: no body, no file list, no quotes, no code fences, no explanation${issueHint}
+- ${langRule}
+${p.extraHints}
+Git Diff Stat:
+${p.stagedStat}
+
+Changes Analysis:
+${p.analysisSnippet}
+
+Example: ${example}
+
+Output ONLY the single title line:`;
 }
 
 /**

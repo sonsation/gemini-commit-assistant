@@ -80,7 +80,16 @@ import {
 } from './parser';
 import { c, interactiveMenu, interactiveMultiSelect, MultiSelectOption, promptInput, Spinner } from './ui';
 import { t } from './i18n';
-import { Language, Provider, ReviewLevel, ReviewResult, ChangedFile } from './types';
+import {
+  Language,
+  Provider,
+  ReviewLevel,
+  ReviewResult,
+  ChangedFile,
+  MessageStyle,
+  MESSAGE_STYLES,
+  DEFAULT_MESSAGE_STYLE,
+} from './types';
 
 /** 이 크기(문자 수)를 넘는 diff만 병렬 리뷰 */
 const PARALLEL_REVIEW_THRESHOLD = 12000;
@@ -161,6 +170,7 @@ async function configureSettings(scope: 'global' | 'local', currentLang: Languag
   console.log(t(currentLang, 'config_current_provider', currentConfig.provider));
   console.log(t(currentLang, 'config_current_model', currentConfig.model));
   console.log(t(currentLang, 'config_current_review_level', currentConfig.reviewLevel || 'standard'));
+  console.log(t(currentLang, 'config_current_message_style', currentConfig.messageStyle || DEFAULT_MESSAGE_STYLE));
   console.log('');
 
   // 1. 언어 선택
@@ -238,11 +248,26 @@ async function configureSettings(scope: 'global' | 'local', currentLang: Languag
     newReviewLevel = reviewLevels[reviewChoice - 1];
   }
 
+  // 5. 커밋 메시지 스타일 선택
+  console.log(`\n${c.cyan}${t(newLang, 'config_message_style_title')}${c.reset}`);
+  const curStyle = currentConfig.messageStyle || DEFAULT_MESSAGE_STYLE;
+  const styleOpts = [
+    t(newLang, 'config_skip'),
+    ...MESSAGE_STYLES.map((style) => t(newLang, `message_style_${style}`)),
+  ];
+  const styleChoice = await interactiveMenu(
+    t(newLang, 'config_message_style_title'),
+    styleOpts,
+    MESSAGE_STYLES.indexOf(curStyle) + 1
+  );
+  const newMessageStyle: MessageStyle = styleChoice >= 1 ? MESSAGE_STYLES[styleChoice - 1] : curStyle;
+
   saveConfig(scope, {
     language: newLang,
     provider: newProvider,
     model: newModel,
     reviewLevel: newReviewLevel,
+    messageStyle: newMessageStyle,
   });
 
   console.log(`\n${c.green}${t(newLang, 'config_saved', targetFile)}${c.reset}`);
@@ -519,7 +544,7 @@ async function main() {
   const model = config.model;
   const timeoutMs = config.timeoutSeconds ? config.timeoutSeconds * 1000 : undefined;
   const diffBudget = getDiffBudget(provider);
-  const messageStyle = config.messageStyle ?? 'detailed';
+  const messageStyle = config.messageStyle ?? DEFAULT_MESSAGE_STYLE;
 
   // --amend: 직전 커밋의 변경분 + 현재 staged 변경분을 합쳐 메시지 생성
   let diffBase: string | undefined;
@@ -649,7 +674,9 @@ async function main() {
     let aiMessage = result.output;
 
     // 만약 메시지가 너무 짧거나 실패한 경우 단순 프롬프트 재시도 (타임아웃/피드백 재생성이면 재시도하지 않음)
-    if (!result.timedOut && !refinement && (!result.success || aiMessage.length < 30)) {
+    // 한 줄 스타일은 원래 짧으므로 기준을 낮춤
+    const minLength = messageStyle === 'oneline' ? 10 : 30;
+    if (!result.timedOut && !refinement && (!result.success || aiMessage.length < minLength)) {
       const simplePrompt = createSimplePrompt(lang, stagedStatus);
       result = await executeAiCli({ provider, prompt: simplePrompt, model, timeoutMs });
       aiMessage = result.output;

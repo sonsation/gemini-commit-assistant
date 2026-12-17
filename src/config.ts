@@ -1,7 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import os from 'os';
-import { Config, Language, MessageStyle, Provider, ReviewLevel } from './types';
+import { Config, Language, MESSAGE_STYLES, MessageStyle, Provider, ReviewLevel } from './types';
 import { interactiveMenu, c } from './ui';
 import { t } from './i18n';
 
@@ -111,7 +111,7 @@ export function loadConfig(providerOverride?: Provider): Config {
 }
 
 function messageStyleValue(value: unknown): MessageStyle | undefined {
-  return value === 'detailed' || value === 'simple' ? value : undefined;
+  return MESSAGE_STYLES.includes(value as MessageStyle) ? (value as MessageStyle) : undefined;
 }
 
 function nonNegativeInt(value: unknown): number | undefined {
@@ -127,7 +127,13 @@ function positiveNumber(value: unknown): number | undefined {
  */
 export function saveConfig(
   target: 'global' | 'local',
-  settings: { language: Language; provider?: Provider; model?: string; reviewLevel?: ReviewLevel }
+  settings: {
+    language: Language;
+    provider?: Provider;
+    model?: string;
+    reviewLevel?: ReviewLevel;
+    messageStyle?: MessageStyle;
+  }
 ): void {
   const filePath = target === 'global' ? GLOBAL_CONFIG_FILE : LOCAL_CONFIG_FILE;
   // 대화형 설정에서 다루지 않는 키(timeoutSeconds 등)는 보존
@@ -140,6 +146,7 @@ export function saveConfig(
   if (settings.provider) payload.provider = settings.provider;
   if (settings.model) payload.model = settings.model;
   if (settings.reviewLevel) payload.reviewLevel = settings.reviewLevel;
+  if (settings.messageStyle) payload.messageStyle = settings.messageStyle;
 
   writeJsonFile(filePath, payload);
 }

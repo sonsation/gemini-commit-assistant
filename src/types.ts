@@ -1,8 +1,15 @@
 export type Language = 'ko' | 'en';
 export type Provider = 'agy' | 'claude';
 export type ReviewLevel = 'light' | 'standard' | 'strict';
-/** detailed: 요약 + 파일별 다중 항목 + BREAKING CHANGE / simple: 제목 + 파일별 한 줄 */
-export type MessageStyle = 'detailed' | 'simple';
+/**
+ * 커밋 메시지 스타일
+ * - detailed: 제목 + 변경 이유 요약 + 파일별 다중 항목 + BREAKING CHANGE (기본)
+ * - simple: 제목 + 파일별 한 줄 설명
+ * - oneline: 제목 한 줄만
+ */
+export type MessageStyle = 'detailed' | 'simple' | 'oneline';
+export const MESSAGE_STYLES: MessageStyle[] = ['detailed', 'simple', 'oneline'];
+export const DEFAULT_MESSAGE_STYLE: MessageStyle = 'detailed';
 
 export interface Config {
   language: Language;

@@ -37,6 +37,9 @@ export function formatCommitMessage(
   if (style === 'detailed') {
     return formatRichCommitMessage(rawMessage, issueKey, reviewSummary);
   }
+  if (style === 'oneline') {
+    return formatOnelineCommitMessage(rawMessage, issueKey, reviewSummary);
+  }
 
   // 1. 앞뒤 따옴표, 백틱, 코드블록 펜스, CLI 잔여 로그 정리
   let cleaned = rawMessage
@@ -151,6 +154,28 @@ function cleanRawResponse(raw: string): string[] {
 
 function stripEmphasis(s: string): string {
   return s.replace(/^[*_]+|[*_]+$/g, '').trim();
+}
+
+/**
+ * 제목 한 줄(oneline) 형식으로 정제 — 모델이 본문을 덧붙여도 제목만 사용
+ * (사전 리뷰를 실행한 경우에만 리뷰 요약을 본문으로 덧붙임)
+ */
+export function formatOnelineCommitMessage(
+  rawMessage: string,
+  issueKey?: string | null,
+  reviewSummary?: string | null
+): string {
+  const trimmed = cleanRawResponse(rawMessage).map((l) => stripEmphasis(l.trim().replace(BULLET_REGEX, '')));
+  let title =
+    trimmed.find((l) => CONVENTIONAL_TITLE_REGEX.test(l) && !FILE_LINE_REGEX.test(l)) ||
+    trimmed.find((l) => GENERIC_TITLE_REGEX.test(l) && !FILE_LINE_REGEX.test(l)) ||
+    trimmed.find(Boolean) ||
+    '';
+  if (!title) return '';
+  if (issueKey && !title.includes(issueKey)) {
+    title = `[${issueKey}] ${title}`;
+  }
+  return reviewSummary ? `${title}\n\n${reviewSummary.trim()}` : title;
 }
 
 /**

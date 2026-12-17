@@ -131,3 +131,13 @@ test('formatCommitMessage(detailed): 기존 한 줄 형식 응답도 그대로 �
   const out = formatCommitMessage('docs: 문서 갱신\n\n\nREADME.md: 사용법 추가\n\n\nCHANGELOG.md: 변경 내역 추가', null, null, 'detailed');
   assert.equal(out, 'docs: 문서 갱신\n\nREADME.md: 사용법 추가\n\nCHANGELOG.md: 변경 내역 추가');
 });
+
+test('formatCommitMessage(oneline): 본문이 있어도 제목만 사용하고 이슈 키 부착', () => {
+  const raw = 'Sure!\n```\nfeat: 인증 추가\n\nsrc/auth.ts: 토큰 검증\n```';
+  assert.equal(formatCommitMessage(raw, 'PROJ-3', null, 'oneline'), '[PROJ-3] feat: 인증 추가');
+});
+
+test('formatCommitMessage(oneline): 리뷰 요약은 본문으로 덧붙임', () => {
+  const summary = '[Review: light]\n- Security: Passed';
+  assert.equal(formatCommitMessage('fix: 버그 수정', null, summary, 'oneline'), `fix: 버그 수정\n\n${summary}`);
+});
