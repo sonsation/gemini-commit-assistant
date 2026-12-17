@@ -52,6 +52,14 @@ import {
 import { groupFileDiffs } from './diff';
 import { expandShortFlags } from './args';
 import {
+  getCurrentVersion,
+  compareVersions,
+  fetchLatestRelease,
+  installReleasePackage,
+  markUpdated,
+  RELEASES_PAGE,
+} from './update';
+import {
   executeAiCli,
   executeParallelAiCli,
   isCommandAvailable,
@@ -239,6 +247,68 @@ async function configureSettings(scope: 'global' | 'local', currentLang: Languag
   console.log(`\n${c.green}${t(newLang, 'config_saved', targetFile)}${c.reset}`);
 }
 
+/**
+ * GitHub 최신 릴리스를 확인하고 첨부된 패키지로 업데이트
+ */
+async function runUpdate(lang: Language, yes: boolean): Promise<number> {
+  const current = getCurrentVersion();
+  console.log(`${c.cyan}${t(lang, 'update_checking', current)}${c.reset}`);
+
+  const latest = await fetchLatestRelease();
+  if (latest === null) {
+    console.log(`${c.red}${t(lang, 'update_fetch_failed', RELEASES_PAGE)}${c.reset}`);
+    return 1;
+  }
+  if (latest === 'none') {
+    console.log(`${c.yellow}${t(lang, 'update_no_release', RELEASES_PAGE)}${c.reset}`);
+    return 0;
+  }
+  if (compareVersions(latest.version, current) <= 0) {
+    console.log(`${c.green}${t(lang, 'update_latest', current)}${c.reset}`);
+    markUpdated(latest.version);
+    return 0;
+  }
+
+  console.log(`${c.green}${t(lang, 'update_available', latest.version, current)}${c.reset}\n`);
+  if (latest.notes) {
+    const noteLines = latest.notes.split(/\r?\n/);
+    console.log(noteLines.slice(0, 20).join('\n'));
+    if (noteLines.length > 20) console.log(`... (${latest.htmlUrl})`);
+    console.log('');
+  }
+
+  if (!latest.packageUrl) {
+    console.log(`${c.red}${t(lang, 'update_no_asset', latest.htmlUrl)}${c.reset}`);
+    return 1;
+  }
+
+  if (!yes) {
+    const choice = await interactiveMenu(
+      t(lang, 'update_confirm', latest.version),
+      [t(lang, 'action_yes'), t(lang, 'action_no')],
+      0
+    );
+    if (choice !== 0) {
+      console.log(`${c.yellow}${t(lang, 'editor_cancelled')}${c.reset}`);
+      return 0;
+    }
+  }
+
+  console.log(`${c.cyan}${t(lang, 'update_installing', latest.tagName)}${c.reset}`);
+  const result = installReleasePackage(latest.packageUrl);
+  if (result.ok) {
+    markUpdated(latest.version);
+    console.log(`${c.green}${t(lang, 'update_success', latest.version)}${c.reset}`);
+    return 0;
+  }
+
+  console.log(`${c.red}${t(lang, 'update_failed')}${c.reset}`);
+  const manual = `npm install -g ${latest.packageUrl}`;
+  const hint = result.permissionDenied && process.platform !== 'win32' ? `sudo ${manual}` : manual;
+  console.log(`${c.cyan}${t(lang, 'update_manual', hint)}${c.reset}`);
+  return 1;
+}
+
 async function main() {
   const args = expandShortFlags(process.argv.slice(2));
 
@@ -310,6 +380,9 @@ async function main() {
       arg === '--configure' ||
       arg === '--config-global' ||
       arg === '--config-local' ||
+      arg === '--update' ||
+      arg === '--version' ||
+      arg === '-v' ||
       arg === '--install-hook' ||
       arg === '--uninstall-hook' ||
       arg === '--help' ||
@@ -318,7 +391,7 @@ async function main() {
       action = arg;
     } else {
       console.log(`${c.red}❌ Unknown option: ${arg}${c.reset}`);
-      console.log('Usage: aic [--all|-a] [--select|-s] [--review|-r [light|standard|strict]] [--print|-p] [--yes|-y] [--amend] [--provider <agy|claude>] [--configure] [--setup|--unsetup] [--install-hook|--uninstall-hook] [--help|-h]');
+      console.log('Usage: aic [--all|-a] [--select|-s] [--review|-r [light|standard|strict]] [--print|-p] [--yes|-y] [--amend] [--provider <agy|claude>] [--configure] [--setup|--unsetup] [--install-hook|--uninstall-hook] [--update] [--version|-v] [--help|-h]');
       process.exit(1);
     }
   }
@@ -370,6 +443,15 @@ async function main() {
       process.exit(1);
     }
     process.exit(0);
+  }
+
+  if (action === '--version' || action === '-v') {
+    console.log(getCurrentVersion());
+    process.exit(0);
+  }
+
+  if (action === '--update') {
+    process.exit(await runUpdate(lang, yesFlag));
   }
 
   if (action === '--install-hook' || action === '--uninstall-hook') {
